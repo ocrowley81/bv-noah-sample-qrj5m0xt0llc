@@ -84,14 +84,14 @@ export const TOTAL_KINDS = ROSTER.length;
 export const TOTAL_ANIMALS = ROSTER.reduce((n, k) => n + k.board, 0);
 
 export const HUNT_SPOTS = [
-  { id: "ox", x: 10, y: 58, track: "tracks.svg" },
-  { id: "sheep", x: 22, y: 70, track: "tracks.svg" },
-  { id: "goat", x: 34, y: 54, track: "tracks.svg" },
-  { id: "hart", x: 46, y: 48, track: "tracks.svg" },
-  { id: "dove", x: 58, y: 28, track: "tracks-bird.svg" },
-  { id: "camel", x: 70, y: 66, track: "tracks.svg" },
-  { id: "lion", x: 82, y: 56, track: "tracks.svg" },
-  { id: "raven", x: 90, y: 24, track: "tracks-bird.svg" }
+  { id: "ox", x: 13, y: 78, s: 1.02, track: "tracks-hoof.webp" },
+  { id: "sheep", x: 27, y: 92, s: 1.0, track: "tracks-hoof.webp" },
+  { id: "goat", x: 40, y: 74, s: 0.9, track: "tracks-hoof.webp" },
+  { id: "hart", x: 52, y: 88, s: 1.08, track: "tracks-hoof.webp" },
+  { id: "dove", x: 63, y: 66, s: 0.62, track: "tracks-bird.webp" },
+  { id: "camel", x: 73, y: 80, s: 1.1, track: "tracks-hoof.webp" },
+  { id: "lion", x: 85, y: 93, s: 1.04, track: "tracks-hoof.webp" },
+  { id: "raven", x: 94, y: 70, s: 0.66, track: "tracks-bird.webp" }
 ];
 
 export function kindById(id) {

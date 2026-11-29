@@ -11,6 +11,7 @@ let save = load();
 let screen = "title";
 let modal = null; // { type, kindId } | { type: "ledger" } | { type: "pause" }
 let caption = "";
+let lastFound = null;
 let parentsUnlocked = false;
 let holdTimer = null;
 let holdStarted = 0;
@@ -36,9 +37,10 @@ function persist() {
 }
 
 function art(file) { return `assets/art/${file}`; }
-function ph(file) { return `assets/placeholders/${file}`; }
+function fin(file) { return `assets/final/${file}`; }
 function go(name) {
   screen = name;
+  if (name !== "hunt") lastFound = null;
   modal = null;
   parentsUnlocked = name === "settings" ? parentsUnlocked : false;
   render();
@@ -75,6 +77,7 @@ function render() {
   else if (screen === "explorer") stage.innerHTML = explorerScreen();
   else if (screen === "sidekick") stage.innerHTML = sidekickScreen();
   else if (screen === "map") stage.innerHTML = mapScreen();
+  else if (screen === "chapter") stage.innerHTML = chapterScreen();
   else if (screen === "arrival") stage.innerHTML = arrivalScreen();
   else if (screen === "verse") stage.innerHTML = verseScreen();
   else if (screen === "memory") stage.innerHTML = memoryScreen();
@@ -155,8 +158,23 @@ function mapScreen() {
       <img class="map-art" src="${art("frame3_map_noah_lit.jpg")}" alt="Juni points at the Voyage Map. Noah’s island shows the ark. Other islands stay locked in this sample.">
       <div class="map-panel">
         <p><strong>Juni:</strong> Only Noah’s island is lit. You will play as ${exp.name} and ${side.name}.</p>
-        <button class="btn btn-gold" data-act="to-arrival">Enter Noah’s island</button>
+        <button class="btn btn-gold" data-act="to-chapter">Enter Noah’s island</button>
         <p class="locked-note">Jonah, Daniel, and David are locked. The Great Fish stays on the Jonah island.</p>
+      </div>
+    </section>`;
+}
+
+function chapterScreen() {
+  return `
+    <section class="screen chapter">
+      <img class="chapter-art" src="${fin("chapter-card.webp")}" alt="A trail of glowing footprints leads across a golden meadow to the ark being built under a rainbow.">
+      <div class="chapter-title">
+        <span>Chapter 1</span>
+        <strong>Animal Tracks</strong>
+      </div>
+      <div class="chapter-actions">
+        <button class="btn btn-gold" data-act="to-arrival">Begin</button>
+        <button class="parents-link" data-act="back" data-back="map">Back to map</button>
       </div>
     </section>`;
 }
@@ -164,7 +182,7 @@ function mapScreen() {
 function arrivalScreen() {
   return `
     <section class="screen arrival">
-      ${topbar("Noah’s island", "map")}
+      ${topbar("Noah’s island", "chapter")}
       <img class="noah" src="${art("noah.jpg")}" alt="Noah stands beside the ark with a wooden mallet, smiling.">
       <p class="story">God told Noah to make an ark of gopher wood, with rooms, a window, a door in the side, and three stories. This is a short retelling, not the verse itself.</p>
       <div class="btn-row">
@@ -210,22 +228,17 @@ function huntScreen() {
   const exp = explorerById(save.explorer);
   const side = sidekickById(save.sidekick);
   const foundN = save.found.length;
-  const hills = [
-    [8, 40, 40, 18], [30, 36, 50, 20], [55, 38, 46, 16], [78, 34, 40, 18]
-  ].map(([x,y,w,h]) => `<div class="hill" style="left:${x}%;top:${y}%;width:${w}vw;height:${h}vh"></div>`).join("");
-  const trees = [
-    [18, 26], [40, 22], [52, 20], [86, 18], [62, 30]
-  ].map(([x,y]) => `<div class="tree" style="left:${x}%;top:${y}%"></div>`).join("");
   const spots = HUNT_SPOTS.map((s) => {
     const k = kindById(s.id);
     const found = save.found.includes(s.id);
+    const justFound = lastFound === s.id;
     return `
-      <button class="spot ${found ? "found" : ""}" style="left:${s.x}%;top:${s.y}%"
+      <button class="spot ${found ? "found" : ""} ${justFound ? "pop" : ""}" style="left:${s.x}%;top:${s.y}%;--s:${s.s}"
         data-act="spot" data-id="${s.id}"
         aria-label="${found ? k.name + " found" : "Tracks: look for an animal"}">
         ${found
-          ? `<img class="animal" src="${ph(s.id + ".svg")}" alt="${k.name} (placeholder art)">`
-          : `<img class="track" src="${ph(s.track)}" alt="">`}
+          ? `<img class="animal" src="${fin(s.id + ".webp")}" alt="${k.name}"><span class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>`
+          : `<img class="track" src="${fin(s.track)}" alt="">`}
       </button>`;
   }).join("");
   const done = foundN >= HUNT_ORDER.length;
@@ -249,8 +262,8 @@ function huntScreen() {
       </div>
       <div class="world-wrap" id="world-wrap">
         <div class="world" id="world">
-          <img class="ark-distant" src="${ph("ark-distant.svg")}" alt="The ark being built in the distance (placeholder).">
-          ${hills}${trees}${spots}
+          <img class="field" src="${fin("hunt-field.webp")}" alt="A golden meadow with olive trees and the ark being built in the distance.">
+          ${spots}
         </div>
         ${!done ? `<div class="pan-hint">Slide →</div>` : ""}
       </div>
@@ -274,7 +287,8 @@ function stampScreen() {
         <div class="passport-book">
           <h2>Voyage Passport</h2>
           <p>Sample stamp for finishing Animal Tracks. The official rainbow island stamp comes after Rainbow Promise in the full game.</p>
-          <img class="stamp-art" src="${ph("stamp-animal-tracks.svg")}" alt="Rainbow passport stamp (placeholder art) that reads Animal Tracks.">
+          <div class="stamp-wrap"><img class="stamp-art" src="${fin("stamp.webp")}" alt="Rainbow passport stamp with the ark and a dove."><span class="sparkles big" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+          <p class="stamp-label">Chapter 1 · Animal Tracks</p>
           <p><strong>Saved on this device.</strong> No name or profile was stored.</p>
         </div>
         <div class="btn-row">
@@ -376,9 +390,8 @@ function modalHTML() {
       : "";
     return `
       <div class="modal-back"><div class="modal">
-        <span class="placeholder-flag">Placeholder art</span>
-        <img class="found-art" src="${ph(k.id + ".svg")}" alt="${k.name} (placeholder art)">
-        <h3>${k.name}</h3>
+        <div class="found-stage"><img class="found-art" src="${fin(k.id + ".webp")}" alt="${k.name}"><span class="sparkles big" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+        <h3 style="text-align:center">${k.name}</h3>
         <div style="text-align:center">
           <span class="tag ${tagClass}"><span class="mark ${k.mark}" aria-hidden="true"></span> ${k.tag}</span>
         </div>
@@ -435,6 +448,7 @@ function onClick(ev) {
     render();
   } else if (act === "to-sidekick") { if (save.explorer) go("sidekick"); }
   else if (act === "to-map") { if (save.sidekick) go("map"); }
+  else if (act === "to-chapter") go("chapter");
   else if (act === "to-arrival") go("arrival");
   else if (act === "to-verse") go("verse");
   else if (act === "to-memory") go("memory");
@@ -454,6 +468,7 @@ function onClick(ev) {
       setCaption("You found all eight kinds in this hunt. Stamp your passport when you are ready.");
     }
     render();
+    lastFound = null;
   } else if (act === "to-stamp") {
     save.stamp = true;
     persist();
@@ -477,8 +492,9 @@ function findSpot(id) {
     chime("find");
   }
   const pairWord = k.board === 14 ? "fourteen will board (seven pairs)" : "two will board (one pair)";
-  setCaption(`${k.name}. ${pairWord}.`);
+  setCaption(`${k.name}: ${pairWord}.`);
   modal = { type: "found", kindId: id };
+  lastFound = id;
   render();
 }
 
