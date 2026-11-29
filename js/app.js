@@ -1,8 +1,9 @@
 import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
   TOTAL_KINDS, TOTAL_ANIMALS, HUNT_SPOTS, kindById, explorerById,
-  sidekickById, defaultSave, WALK_ART
+  sidekickById, defaultSave, RIGS
 } from "./data.js";
+import { WORLD } from "./world-data.js";
 
 const stage = document.getElementById("stage");
 const $ = (sel, el = stage) => el.querySelector(sel);
@@ -228,27 +229,14 @@ function huntScreen() {
   const exp = explorerById(save.explorer);
   const side = sidekickById(save.sidekick);
   const foundN = save.found.length;
-  const spots = HUNT_SPOTS.map((s) => {
-    const k = kindById(s.id);
-    const found = save.found.includes(s.id);
-    const justFound = lastFound === s.id;
-    return `
-      <button class="spot ${found ? "found" : ""} ${justFound ? "pop" : ""}" style="left:${s.x}%;top:${s.y}%;--s:${s.s};z-index:${Math.round(s.y)}"
-        data-act="spot" data-id="${s.id}"
-        aria-label="${found ? k.name + " found" : "Tracks: look for an animal"}">
-        ${found
-          ? `<img class="animal" src="${fin(s.id + ".webp")}" alt="${k.name}"><span class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>`
-          : `<img class="track" src="${fin(s.track)}" alt="">`}
-      </button>`;
-  }).join("");
   const done = foundN >= HUNT_ORDER.length;
   if (!caption) {
     caption = done
       ? "You found all eight kinds in this hunt. Stamp your passport when you are ready."
-      : `Walk to the glowing tracks. Tap where you want to go. ${side.name} can help you look.`;
+      : `Follow the tracks to find each animal. Tap where you want to walk. ${side.name} can help you look.`;
   }
   return `
-    <section class="screen hunt">
+    <section class="screen hunt ${save.ageBand === "brave" ? "brave-mode" : ""}">
       <div class="hunt-top">
         <button class="btn-icon" data-act="pause" aria-label="Pause">❚❚</button>
         <div class="party">
@@ -261,11 +249,7 @@ function huntScreen() {
         <div class="counter" aria-live="polite">${foundN} / 8 kinds</div>
       </div>
       <div class="world-wrap" id="world-wrap">
-        <div class="world" id="world">
-          <img class="field" src="${fin("hunt-field.webp")}" alt="A golden meadow with olive trees and the ark being built in the distance.">
-          ${spots}
-          ${walkersHTML()}
-        </div>
+        ${worldHTML()}
         ${!done ? `<div class="pan-hint" id="pan-hint">${matchMedia("(hover: hover)").matches ? "Click to walk · arrow keys" : "Tap to walk"}</div>` : ""}
       </div>
       <div class="caption" ${save.captions ? "" : "hidden"}>
@@ -409,7 +393,7 @@ function modalHTML() {
 
 function bind() {
   stage.onclick = onClick;
-  if (screen === "hunt") bindWalk();
+  if (screen === "hunt") bindWorld();
   if (screen === "gate") bindHold();
   stage.querySelectorAll("[data-set]").forEach((el) => {
     el.addEventListener("change", () => {
@@ -457,7 +441,7 @@ function onClick(ev) {
     save.arrivalDone = true;
     persist();
     setCaption("");
-    resetWalkers();
+    resetWorld();
     go("hunt");
   } else if (act === "spot") walkToSpot(btn.getAttribute("data-id"));
   else if (act === "hint") hint();
@@ -501,186 +485,416 @@ function findSpot(id) {
 }
 
 function hint() {
-  const next = HUNT_SPOTS.find((s) => !save.found.includes(s.id));
   const side = sidekickById(save.sidekick);
-  if (!next) {
-    setCaption("You already found every kind in this hunt.");
-    render();
-    return;
-  }
-  setCaption(`${side.name} found more tracks. Look for the glowing prints.`);
+  setCaption(worldHint(side));
   render();
-  const spot = stage.querySelector(`.spot[data-id="${next.id}"]`);
-  if (spot) {
-    spot.classList.add("hint");
-    lookAt = { x: next.x, until: performance.now() + 1800 };
-    kick();
-  }
 }
 
-/* ---------- walking explorer ---------- */
-const Y_MIN = 64, Y_MAX = 95;          // walkable ground band, % of field height
-const hero = { x: 8, y: 86, face: 1 }; // % of field
-const buddy = { x: 2, y: 80 };
-let walkTarget = null;                 // { x, y } in %
-let pendingFind = null;                // spot id to open on arrival
-let lookAt = null;                     // hint: camera looks at a spot briefly
-let walking = false, stepT = 0, frameI = 0, rafId = 0, lastT = 0;
-const keys = new Set();
-function resetWalkers() { hero.x = 8; hero.y = 86; hero.face = 1; buddy.x = 2; buddy.y = 80; walkTarget = null; pendingFind = null; lookAt = null; }
-
-function walkArt(id, fallbackId) {
-  const a = WALK_ART[id];
-  if (a) return { ...a, id, fallback: false };
-  return { ...WALK_ART[fallbackId], id: fallbackId, fallback: true };
-}
-function walkersHTML() {
-  const e = walkArt(save.explorer || "juni", "juni");
-  const k = walkArt(save.sidekick || "pip", "pip");
-  return `
-    <div class="walker buddy ${k.fly ? "fly" : ""}" id="buddy" aria-hidden="true">
-      <div class="flip"><img src="assets/walk/${k.frames[0]}" alt="" draggable="false"></div>
-    </div>
-    <div class="walker hero" id="hero" role="img" aria-label="${explorerById(e.id).name}${e.fallback ? " (stand-in art)" : ""}">
-      <div class="shadow"></div>
-      <div class="flip"><img src="assets/walk/${e.frames[0]}" alt="" draggable="false"></div>
-    </div>
-    ${e.fallback ? `<div class="art-note">Walking art for ${(EXPLORERS.find((x) => x.id === save.explorer) || { name: "this explorer" }).name} is coming. Juni walks for now.</div>` : ""}`;
-}
-function spotAnchor(s) { return { x: s.x, y: s.y - 2 }; }
-function walkToSpot(id) {
-  if (modal) return;
-  const s = HUNT_SPOTS.find((h) => h.id === id);
-  if (!s) return;
-  if (save.found.includes(id)) { findSpot(id); return; }
-  const a = spotAnchor(s);
-  walkTarget = { x: a.x, y: Math.min(Y_MAX, Math.max(Y_MIN, a.y + 3)) };
-  pendingFind = id;
-  if (save.reducedMotion) { hero.x = walkTarget.x; hero.y = walkTarget.y; }
-  kick();
-}
-function bindWalk() {
-  const wrap = $("#world-wrap");
-  const world = $("#world");
-  if (!wrap || !world) return;
-  wrap.addEventListener("click", (e) => {
-    if (modal || e.target.closest(".spot")) return;
-    const r = world.getBoundingClientRect();
-    const x = ((e.clientX - r.left) / r.width) * 100;
-    const y = ((e.clientY - r.top) / r.height) * 100;
-    walkTarget = { x: clamp(x, 2, 98), y: clamp(y, Y_MIN, Y_MAX) };
-    pendingFind = null;
-    showTapRing(walkTarget);
-    kick();
-  });
-  placeWalkers(true);
-  kick();
-}
-function showTapRing(t) {
-  const world = $("#world");
-  if (!world || save.reducedMotion) return;
-  const ring = document.createElement("i");
-  ring.className = "tap-ring";
-  ring.style.left = t.x + "%"; ring.style.top = t.y + "%";
-  world.appendChild(ring);
-  setTimeout(() => ring.remove(), 700);
-}
+/* ---------- explorable world ---------- */
+const CELL = WORLD.cell;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-function kick() {
-  if (!rafId) { lastT = performance.now(); rafId = requestAnimationFrame(tick); }
+const hyp = Math.hypot;
+let grid = null;
+const hero = { x: WORLD.start.x, y: WORLD.start.y, face: 1, dist: 0, moving: false };
+const buddy = { x: WORLD.start.x - 110, y: WORLD.start.y - 10, face: 1, dist: 0, moving: false, alt: 0, hop: 0 };
+let crumbs = [];
+let path = [];
+let pendingFind = null;
+let hintSpot = null, hintUntil = 0;
+const cam = { x: 0, y: 0, s: 1, ready: false };
+let els = null, rafId = 0, lastT = 0, clock = 0;
+const keys = new Set();
+const brave = () => save.ageBand === "brave";
+
+function depth(y) { return 0.5 + 0.5 * clamp((y - WORLD.yMin) / (WORLD.yMax - WORLD.yMin), 0, 1); }
+function rigFor(id, fallback) {
+  if (RIGS[id]) return { ...RIGS[id], id, fallback: false };
+  return { ...RIGS[fallback], id: fallback, fallback: true };
 }
-function tick(t) {
-  rafId = 0;
-  if (screen !== "hunt") return;
-  const world = $("#world"), wrap = $("#world-wrap");
-  if (!world || !wrap) return;
-  const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
-  const W = world.clientWidth, H = world.clientHeight;
-  const speed = 230; // px per second on the field
-  let vx = 0, vy = 0;
-  if (!modal) {
-    if (keys.has("left")) vx -= 1;
-    if (keys.has("right")) vx += 1;
-    if (keys.has("up")) vy -= 1;
-    if (keys.has("down")) vy += 1;
-    if (vx || vy) { walkTarget = null; pendingFind = null; }
-    else if (walkTarget) {
-      const dx = (walkTarget.x - hero.x) * W / 100, dy = (walkTarget.y - hero.y) * H / 100;
-      const d = Math.hypot(dx, dy);
-      if (d < 4) { walkTarget = null; }
-      else { vx = dx / d; vy = dy / d; }
+function buildGrid() {
+  const { gw, gh } = WORLD;
+  const g = new Uint8Array(gw * gh);
+  const st = WORLD.streamTop;
+  for (let r = 0; r < gh; r++) {
+    const row = WORLD.water[r];
+    for (let c = 0; c < gw; c++) {
+      const x = (c + 0.5) * CELL, y = (r + 0.5) * CELL;
+      let b = row.charCodeAt(c) === 49;
+      if (y < WORLD.yMin || y > WORLD.yMax || x < 40 || x > WORLD.W - 40) b = true;
+      if (x > st.x0 && x < st.x1 && y < st.y1) b = true;
+      g[r * gw + c] = b ? 1 : 0;
     }
   }
-  const mag = Math.hypot(vx, vy);
-  walking = mag > 0;
-  if (walking) {
-    const sp = pendingFind ? speed * 1.5 : speed;
-    hero.x = clamp(hero.x + (vx / mag) * sp * dt / W * 100, 2, 98);
-    hero.y = clamp(hero.y + (vy / mag) * sp * 0.75 * dt / H * 100, Y_MIN, Y_MAX);
-    if (Math.abs(vx) > 0.15) hero.face = vx > 0 ? 1 : -1;
-    stepT += dt;
-    if (stepT > 0.2) { stepT = 0; frameI ^= 1; }
+  // stream banks: one extra cell of water each side
+  const w2 = g.slice();
+  for (let r = 0; r < gh; r++) for (let c = 1; c < gw - 1; c++) {
+    if (WORLD.water[r].charCodeAt(c - 1) === 49 || WORLD.water[r].charCodeAt(c + 1) === 49) w2[r * gw + c] = 1;
   }
-  // sidekick trails behind, birds fly a little higher
-  const k = WALK_ART[save.sidekick] || WALK_ART.pip;
-  const bx = hero.x - hero.face * (95 / W * 100);
-  const by = hero.y - (k.fly ? 16 : 2);
-  const ease = save.reducedMotion ? 1 : 1 - Math.pow(0.02, dt);
-  buddy.x += (bx - buddy.x) * ease;
-  buddy.y += (clamp(by, 40, Y_MAX) - buddy.y) * ease;
-  // found when the explorer walks near unfound tracks
-  if (!modal) {
-    for (const s of HUNT_SPOTS) {
-      if (save.found.includes(s.id)) continue;
-      const a = spotAnchor(s);
-      const dx = (a.x - hero.x) * W / 100, dy = (a.y - hero.y) * H / 100;
-      if ((dx * dx) / (70 * 70) + (dy * dy) / (60 * 60) < 1 || (pendingFind === s.id && !walkTarget)) {
-        walkTarget = null; pendingFind = null; keys.clear();
-        findSpot(s.id);
-        return;
+  g.set(w2);
+  for (const p of WORLD.props) {
+    const d = depth(p.y), rx = p.rx * d, ry = p.ry * d;
+    for (let r = Math.floor((p.y - ry) / CELL); r <= Math.ceil((p.y + ry) / CELL); r++) {
+      for (let c = Math.floor((p.x - rx) / CELL); c <= Math.ceil((p.x + rx) / CELL); c++) {
+        if (r < 0 || c < 0 || r >= gh || c >= gw) continue;
+        const x = (c + 0.5) * CELL, y = (r + 0.5) * CELL;
+        if (((x - p.x) / rx) ** 2 + ((y - p.y) / ry) ** 2 <= 1.25) g[r * gw + c] = 1;
       }
     }
-    if (pendingFind && !walkTarget) { const id = pendingFind; pendingFind = null; findSpot(id); return; }
   }
-  placeWalkers(false);
-  // camera follows the explorer (or looks at a hinted spot briefly)
-  let focus = hero.x;
-  if (lookAt) { if (t < lookAt.until && !walking) focus = lookAt.x; else lookAt = null; }
-  const want = clamp(focus / 100 * W - wrap.clientWidth / 2, 0, W - wrap.clientWidth);
-  const camEase = save.reducedMotion ? 1 : 1 - Math.pow(0.004, dt);
-  wrap.scrollLeft += (want - wrap.scrollLeft) * camEase;
-  if (walking || lookAt || Math.abs(want - wrap.scrollLeft) > 1 || Math.abs(bx - buddy.x) > 0.2 || Math.abs(by - buddy.y) > 0.2) {
-    rafId = requestAnimationFrame(tick);
+  const bc = WORLD.bridge.clear;
+  for (let r = Math.floor(bc[2] / CELL); r <= Math.floor(bc[3] / CELL); r++) {
+    for (let c = Math.floor(bc[0] / CELL); c <= Math.floor(bc[1] / CELL); c++) g[r * gw + c] = 0;
+  }
+  grid = g;
+}
+function cellBlocked(c, r) {
+  if (c < 0 || r < 0 || c >= WORLD.gw || r >= WORLD.gh) return true;
+  return grid[r * WORLD.gw + c] === 1;
+}
+function blocked(x, y) { return cellBlocked(Math.floor(x / CELL), Math.floor(y / CELL)); }
+function nearestFree(c, r) {
+  for (let rad = 1; rad < 40; rad++) {
+    let best = null, bd = Infinity;
+    for (let dr = -rad; dr <= rad; dr++) for (let dc = -rad; dc <= rad; dc++) {
+      if (Math.max(Math.abs(dr), Math.abs(dc)) !== rad) continue;
+      if (!cellBlocked(c + dc, r + dr)) { const d = dc * dc + dr * dr; if (d < bd) { bd = d; best = [c + dc, r + dr]; } }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+function los(x0, y0, x1, y1) {
+  const n = Math.ceil(hyp(x1 - x0, y1 - y0) / (CELL / 3));
+  for (let i = 1; i <= n; i++) if (blocked(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n)) return false;
+  return true;
+}
+function findPath(sx, sy, tx, ty) {
+  const { gw, gh } = WORLD;
+  let tc = Math.floor(tx / CELL), tr = Math.floor(ty / CELL);
+  if (cellBlocked(tc, tr)) { const n = nearestFree(tc, tr); if (!n) return null; [tc, tr] = n; tx = (tc + 0.5) * CELL; ty = (tr + 0.5) * CELL; }
+  let sc = Math.floor(sx / CELL), sr = Math.floor(sy / CELL);
+  if (cellBlocked(sc, sr)) { const n = nearestFree(sc, sr); if (n) [sc, sr] = n; }
+  if (los(sx, sy, tx, ty)) return [{ x: tx, y: ty }];
+  const N = gw * gh, G = new Float32Array(N).fill(Infinity), came = new Int32Array(N).fill(-1), closed = new Uint8Array(N);
+  const heap = [];
+  const push = (f, i) => { heap.push([f, i]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
+  const s = sr * gw + sc, t = tr * gw + tc;
+  G[s] = 0; push(0, s);
+  const H = (i) => hyp((i % gw) - tc, Math.floor(i / gw) - tr);
+  let found = false, guard = 0;
+  while (heap.length && guard++ < 60000) {
+    const [, i] = pop();
+    if (closed[i]) continue;
+    closed[i] = 1;
+    if (i === t) { found = true; break; }
+    const c = i % gw, r = (i - c) / gw;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      if (!dr && !dc) continue;
+      const nc = c + dc, nr = r + dr;
+      if (cellBlocked(nc, nr)) continue;
+      if (dr && dc && (cellBlocked(c + dc, r) || cellBlocked(c, r + dr))) continue;
+      const j = nr * gw + nc, ng = G[i] + (dr && dc ? 1.414 : 1);
+      if (ng < G[j]) { G[j] = ng; came[j] = i; push(ng + H(j), j); }
+    }
+  }
+  if (!found) return null;
+  const cells = [];
+  for (let i = t; i !== -1; i = came[i]) cells.push(i);
+  cells.reverse();
+  const pts = cells.map((i) => ({ x: ((i % gw) + 0.5) * CELL, y: (Math.floor(i / gw) + 0.5) * CELL }));
+  pts[pts.length - 1] = { x: tx, y: ty };
+  // string-pull
+  const out = [];
+  let ax = sx, ay = sy, k = 0;
+  while (k < pts.length) {
+    let far = k;
+    for (let j = pts.length - 1; j > k; j--) if (los(ax, ay, pts[j].x, pts[j].y)) { far = j; break; }
+    out.push(pts[far]); ax = pts[far].x; ay = pts[far].y; k = far + 1;
+  }
+  return out;
+}
+function seedCrumbs() {
+  crumbs = [];
+  for (let i = 12; i >= 0; i--) crumbs.push({ x: hero.x - i * 10, y: hero.y });
+}
+function resetWorld() {
+  hero.x = WORLD.start.x; hero.y = WORLD.start.y; hero.face = 1; hero.dist = 0;
+  buddy.x = hero.x - 110; buddy.y = hero.y; buddy.alt = 0; buddy.face = 1;
+  path = []; pendingFind = null; hintSpot = null; cam.ready = false;
+  seedCrumbs();
+}
+seedCrumbs();
+
+function sprite(rig, cls, idAttr, label) {
+  return `<div class="sprite ${cls}" id="${idAttr}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}
+    style="background-image:url(assets/walk/${rig.file});background-size:${rig.n * 100}% 100%"></div>`;
+}
+function printsFor(sp) {
+  const [sx, sy] = sp.trail;
+  const dx = sp.x - sx, dy = sp.y - sy, L = hyp(dx, dy);
+  const n = 6, ang = Math.atan2(dy, dx) * 180 / Math.PI + 90;
+  const px = -dy / L, py = dx / L;
+  let h = "";
+  for (let i = 0; i < n; i++) {
+    const t = i / n, side = i % 2 ? 1 : -1;
+    const x = sx + dx * t + px * side * 12, y = sy + dy * t + py * side * 12;
+    const d = depth(y);
+    h += `<img class="print" data-spot="${sp.id}" src="assets/world/print-${sp.p}.webp" alt=""
+      style="left:${x}px;top:${y}px;width:${46 * d}px;transform:translate(-50%,-50%) rotate(${ang}deg) scaleY(.62)">`;
+  }
+  return h;
+}
+function worldHTML() {
+  const e = rigFor(save.explorer || "juni", "juni");
+  const k = rigFor(save.sidekick || "pip", "pip");
+  const props = WORLD.props.map((p) => {
+    const d = depth(p.y);
+    return `<img class="prop" src="assets/world/${p.t}.webp" alt="" style="left:${p.x}px;top:${p.y}px;height:${p.h * d}px;z-index:${Math.round(p.y)};transform:translate(-50%,-${p.t === "olive" || p.t === "palm" ? 96 : 88}%)${p.f ? " scaleX(-1)" : ""}">`;
+  }).join("");
+  const b = WORLD.bridge, bd = depth(b.y);
+  const bridge = `<img class="prop bridge" src="assets/world/bridge.webp" alt="" style="left:${b.x}px;top:${b.y}px;height:${b.h * bd}px;z-index:3;transform:translate(-50%,-55%)">`;
+  const found = new Set(save.found);
+  const spots = WORLD.spots.map((sp) => {
+    const kd = kindById(sp.id), d = depth(sp.y);
+    const isFound = found.has(sp.id);
+    const animal = isFound
+      ? `<div class="animal-at ${lastFound === sp.id ? "pop" : ""}" style="left:${sp.x}px;top:${sp.y}px;width:${210 * sp.s * d}px;z-index:${Math.round(sp.y)}">
+           <img src="${fin(sp.id + ".webp")}" alt="${kd.name}"><span class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></div>`
+      : printsFor(sp);
+    const btn = isFound ? "" : `<button class="spot-btn" data-act="spot" data-id="${sp.id}" aria-label="Tracks: walk here to look for an animal"
+        style="left:${sp.x}px;top:${sp.y}px;width:${150 * d}px;height:${150 * d}px"></button>`;
+    return animal + btn;
+  }).join("");
+  return `
+    <div class="world2" id="world">
+      <img class="ground" src="assets/world/world.webp" alt="A wide land: a meadow by the ark, an olive grove, a stream with a little bridge, rocky hills and a palm oasis." style="width:${WORLD.W}px;height:${WORLD.H}px">
+      ${bridge}${props}${spots}
+      ${sprite(k, "buddy " + (k.kind === "bird" ? "bird" : ""), "buddy")}
+      ${sprite(e, "hero", "hero", explorerById(e.id).name + (e.fallback ? " (stand-in art)" : ""))}
+    </div>
+    <div class="compass hidden" id="compass" aria-hidden="true"><span>➜</span></div>
+    <button class="minimap" id="minimap" aria-label="Map: tap to walk there">
+      <img src="assets/world/world-mini.webp" alt="">
+      <i class="mm-view" id="mm-view"></i>
+      ${WORLD.spots.filter((s) => found.has(s.id)).map((s) => `<i class="mm-found" style="left:${s.x / WORLD.W * 100}%;top:${s.y / WORLD.H * 100}%"></i>`).join("")}
+      <i class="mm-hero" id="mm-hero"></i>
+    </button>
+    ${e.fallback ? `<div class="art-note">Walking art for ${(EXPLORERS.find((x) => x.id === save.explorer) || { name: "this explorer" }).name} is coming. Juni walks for now.</div>` : ""}`;
+}
+function walkTo(x, y, findId = null) {
+  const p = findPath(hero.x, hero.y, x, y);
+  path = p || [];
+  pendingFind = p ? findId : null;
+  return !!p;
+}
+function walkToSpot(id) {
+  if (modal) return;
+  const s = WORLD.spots.find((h) => h.id === id);
+  if (!s) return;
+  if (save.found.includes(id) || save.reducedMotion) { findSpot(id); return; }
+  walkTo(s.x, s.y + 40 * depth(s.y), id);
+}
+function bindWorld() {
+  if (!grid) buildGrid();
+  const wrap = $("#world-wrap");
+  if (!wrap) return;
+  els = {
+    wrap, world: $("#world"), hero: $("#hero"), buddy: $("#buddy"), compass: $("#compass"),
+    mmHero: $("#mm-hero"), mmView: $("#mm-view"), minimap: $("#minimap"),
+    prints: [...stage.querySelectorAll(".print")]
+  };
+  els.printState = new Map();
+  wrap.addEventListener("click", (e) => {
+    if (modal || e.target.closest(".spot-btn") || e.target.closest(".minimap")) return;
+    const r = wrap.getBoundingClientRect();
+    const x = cam.x + (e.clientX - r.left) / cam.s, y = cam.y + (e.clientY - r.top) / cam.s;
+    if (walkTo(x, y)) showTapRing(path[path.length - 1]);
+  });
+  els.minimap.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (modal) return;
+    const r = els.minimap.getBoundingClientRect();
+    walkTo((e.clientX - r.left) / r.width * WORLD.W, (e.clientY - r.top) / r.height * WORLD.H);
+  });
+  layoutCam(true);
+  draw();
+  if (!rafId) { lastT = performance.now(); rafId = requestAnimationFrame(tick); }
+}
+function showTapRing(t) {
+  if (!els || save.reducedMotion || !t) return;
+  const ring = document.createElement("i");
+  ring.className = "tap-ring";
+  ring.style.left = t.x + "px"; ring.style.top = t.y + "px";
+  els.world.appendChild(ring);
+  setTimeout(() => ring.remove(), 700);
+}
+function layoutCam(snap) {
+  const { wrap } = els;
+  cam.s = wrap.clientHeight * 1.3 / WORLD.H;
+  const vw = wrap.clientWidth / cam.s, vh = wrap.clientHeight / cam.s;
+  const tx = clamp(hero.x - vw / 2, 0, WORLD.W - vw), ty = clamp(hero.y - vh * 0.62, 0, WORLD.H - vh);
+  if (snap || !cam.ready || save.reducedMotion) { cam.x = tx; cam.y = ty; cam.ready = true; }
+  else { const k = 1 - Math.pow(0.003, lastDt); cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k; }
+}
+let lastDt = 0.016;
+function tick(t) {
+  rafId = 0;
+  if (screen !== "hunt" || !els || !document.body.contains(els.wrap)) return;
+  const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t; lastDt = dt; clock += dt;
+  if (!modal) step(dt);
+  layoutCam(false);
+  draw();
+  rafId = requestAnimationFrame(tick);
+}
+function step(dt) {
+  const d = depth(hero.y), speed = 250 * d;
+  let vx = 0, vy = 0;
+  if (keys.has("left")) vx -= 1;
+  if (keys.has("right")) vx += 1;
+  if (keys.has("up")) vy -= 1;
+  if (keys.has("down")) vy += 1;
+  if (vx || vy) { path = []; pendingFind = null; const m = hyp(vx, vy); vx /= m; vy /= m; }
+  else {
+    while (path.length && hyp(path[0].x - hero.x, path[0].y - hero.y) < 5) path.shift();
+    if (path.length) { const dx = path[0].x - hero.x, dy = path[0].y - hero.y, dd = hyp(dx, dy); vx = dx / dd; vy = dy / dd; }
+  }
+  const ox = hero.x, oy = hero.y;
+  if (vx || vy) {
+    const nx = hero.x + vx * speed * dt, ny = hero.y + vy * speed * 0.85 * dt;
+    if (!blocked(nx, ny)) { hero.x = nx; hero.y = ny; }
+    else if (vx && !blocked(nx, hero.y)) hero.x = nx;
+    else if (vy && !blocked(hero.x, ny)) hero.y = ny;
+    else if (path.length) path = findPath(hero.x, hero.y, path[path.length - 1].x, path[path.length - 1].y) || [];
+    if (Math.abs(vx) > 0.2) hero.face = vx > 0 ? 1 : -1;
+  }
+  const moved = hyp(hero.x - ox, hero.y - oy);
+  hero.moving = moved > 0.01 || path.length > 0;
+  hero.dist += moved;
+  const lc = crumbs[crumbs.length - 1];
+  if (hyp(hero.x - lc.x, hero.y - lc.y) > 5) { crumbs.push({ x: hero.x, y: hero.y }); if (crumbs.length > 500) crumbs.shift(); }
+  // found when the explorer walks near an animal's hiding place
+  const R = (brave() ? 110 : 145) * depth(hero.y);
+  for (const sp of WORLD.spots) {
+    if (save.found.includes(sp.id)) continue;
+    if (hyp(sp.x - hero.x, (sp.y - hero.y) * 1.2) < R) { path = []; pendingFind = null; keys.clear(); findSpot(sp.id); return; }
+  }
+  if (pendingFind && !path.length) { const id = pendingFind; pendingFind = null; findSpot(id); return; }
+  stepBuddy(dt);
+}
+function stepBuddy(dt) {
+  const rig = rigFor(save.sidekick || "pip", "pip");
+  const fly = rig.kind === "bird";
+  const dh = depth(hero.y);
+  let need = (fly ? 85 : 115) * dh, tx = crumbs[0].x, ty = crumbs[0].y;
+  for (let i = crumbs.length - 1; i > 0; i--) {
+    const a = crumbs[i], b = crumbs[i - 1], seg = hyp(a.x - b.x, a.y - b.y);
+    if (need <= seg) { const f = need / seg; tx = a.x + (b.x - a.x) * f; ty = a.y + (b.y - a.y) * f; break; }
+    need -= seg;
+  }
+  const dx = tx - buddy.x, dy = ty - buddy.y, dd = hyp(dx, dy);
+  const gap = hyp(hero.x - buddy.x, hero.y - buddy.y);
+  const minGap = (fly ? 45 : 70) * dh;
+  let moved = 0;
+  if (dd > 3 && gap > minGap) {
+    const sp = Math.min(dd * 4, 290 * depth(buddy.y));
+    const m = Math.min(dd, sp * dt);
+    buddy.x += dx / dd * m; buddy.y += dy / dd * m; moved = m;
+    if (Math.abs(dx) > 1.5) buddy.face = dx > 0 ? 1 : -1;
+  } else if (gap < minGap * 0.8 && !fly) {
+    // never stand on her: step back
+    const ax = buddy.x - hero.x, ay = buddy.y - hero.y, al = hyp(ax, ay) || 1;
+    const nx = buddy.x + ax / al * 60 * dt, ny = buddy.y + ay / al * 60 * dt;
+    if (!blocked(nx, ny)) { buddy.x = nx; buddy.y = ny; moved = 60 * dt; }
+  }
+  buddy.moving = moved > 0.05;
+  buddy.dist += moved;
+  if (fly) {
+    const want = buddy.moving || hero.moving ? 75 * depth(buddy.y) : 0;
+    buddy.alt += (want - buddy.alt) * (1 - Math.pow(0.02, dt));
+    if (!buddy.moving && !hero.moving && buddy.alt < 2 && !save.reducedMotion) {
+      buddy.hop += dt;
+      if (buddy.hop > 2.4) buddy.hop = 0;
+    } else buddy.hop = 0;
   }
 }
-function placeWalkers(snap) {
-  const h = $("#hero"), b = $("#buddy");
-  if (!h || !b) return;
-  const world = $("#world"), wrap = $("#world-wrap");
-  if (snap && world && wrap) {
-    const W = world.clientWidth;
-    wrap.scrollLeft = clamp(hero.x / 100 * W - wrap.clientWidth / 2, 0, W - wrap.clientWidth);
+function frameFor(rig, who) {
+  if (rig.kind === "bird") {
+    if (who.alt > 4) return Math.floor(clock * 14) % (rig.n - 1);
+    return rig.n - 1;
   }
-  const depth = (y) => 0.82 + (clamp(y, Y_MIN, Y_MAX) - Y_MIN) / (Y_MAX - Y_MIN) * 0.22;
-  h.style.left = hero.x + "%"; h.style.top = hero.y + "%";
-  h.style.setProperty("--d", depth(hero.y).toFixed(3));
-  h.style.zIndex = String(Math.round(hero.y) + 1);
-  b.style.left = buddy.x + "%"; b.style.top = buddy.y + "%";
-  b.style.setProperty("--d", depth(buddy.y + (b.classList.contains("fly") ? 16 : 0)).toFixed(3));
-  b.style.zIndex = String(Math.round(buddy.y + (b.classList.contains("fly") ? 30 : 0)));
-  h.classList.toggle("walking", walking && !save.reducedMotion);
-  b.classList.toggle("walking", (walking || Math.abs(buddy.x - (hero.x)) > 3) && !save.reducedMotion);
-  h.querySelector(".flip").style.transform = `scaleX(${hero.face})`;
-  const bf = buddy.x <= hero.x ? 1 : -1;
-  b.querySelector(".flip").style.transform = `scaleX(${bf})`;
-  const e = walkArt(save.explorer || "juni", "juni");
-  const k = walkArt(save.sidekick || "pip", "pip");
-  const fi = (save.reducedMotion || !walking) ? 0 : frameI;
-  const hi = h.querySelector("img"), bi = b.querySelector("img");
-  const hs = "assets/walk/" + e.frames[Math.min(fi, e.frames.length - 1)];
-  const bs = "assets/walk/" + k.frames[k.fly && !save.reducedMotion ? frameI % k.frames.length : Math.min(fi, k.frames.length - 1)];
-  if (!hi.src.endsWith(hs)) hi.src = hs;
-  if (!bi.src.endsWith(bs)) bi.src = bs;
+  if (!who.moving) return rig.n - 1;
+  const stride = (rig.kind === "biped" ? 17 : 13) * depth(who.y);
+  return Math.floor(who.dist / stride) % (rig.n - 1);
+}
+function placeSprite(el, rig, who, frame, lift = 0) {
+  const d = depth(who.y), h = rig.hw * d, w = h * rig.w / rig.h;
+  el.style.width = w + "px"; el.style.height = h + "px";
+  el.style.left = (who.x - rig.ax * w) + "px";
+  el.style.top = (who.y - rig.ay * h - lift) + "px";
+  el.style.zIndex = String(Math.round(who.y) + (rig.kind === "bird" && lift > 4 ? 400 : 1));
+  el.style.backgroundPosition = `${frame / (rig.n - 1) * 100}% 0`;
+  el.style.transform = `scaleX(${who.face})`;
+  el.style.transformOrigin = `${rig.ax * 100}% 100%`;
+}
+function draw() {
+  if (!els) return;
+  const e = rigFor(save.explorer || "juni", "juni"), k = rigFor(save.sidekick || "pip", "pip");
+  els.world.style.transform = `translate(${-cam.x * cam.s}px, ${-cam.y * cam.s}px) scale(${cam.s})`;
+  placeSprite(els.hero, e, hero, frameFor(e, hero));
+  let lift = buddy.alt;
+  if (buddy.hop > 0 && buddy.hop < 0.35) lift += Math.sin(buddy.hop / 0.35 * Math.PI) * 14;
+  placeSprite(els.buddy, k, buddy, frameFor(k, buddy), lift);
+  // tracks glow only when you are close (or the hint points at them)
+  const near = (brave() ? 260 : 340), now = performance.now();
+  for (const p of els.prints) {
+    const sp = p.dataset.spot;
+    const x = parseFloat(p.style.left), y = parseFloat(p.style.top);
+    const lit = hyp(x - hero.x, y - hero.y) < near * depth(y) || (hintSpot === sp && now < hintUntil);
+    if (els.printState.get(p) !== lit) { p.classList.toggle("lit", lit); els.printState.set(p, lit); }
+  }
+  // minimap
+  els.mmHero.style.left = hero.x / WORLD.W * 100 + "%"; els.mmHero.style.top = hero.y / WORLD.H * 100 + "%";
+  const vw = els.wrap.clientWidth / cam.s, vh = els.wrap.clientHeight / cam.s;
+  Object.assign(els.mmView.style, { left: cam.x / WORLD.W * 100 + "%", top: cam.y / WORLD.H * 100 + "%", width: vw / WORLD.W * 100 + "%", height: vh / WORLD.H * 100 + "%" });
+  // compass: always on for Little Explorer while off-trail; Brave Explorer after Hint
+  const target = compassTarget();
+  if (target) {
+    const sx = (hero.x - cam.x) * cam.s, sy = (hero.y - e.hw * depth(hero.y) - cam.y) * cam.s - 26;
+    const a = Math.atan2(target.y - hero.y, target.x - hero.x) * 180 / Math.PI;
+    els.compass.classList.remove("hidden");
+    els.compass.style.left = sx + "px"; els.compass.style.top = sy + "px";
+    els.compass.firstElementChild.style.transform = `rotate(${a}deg)`;
+  } else els.compass.classList.add("hidden");
+}
+function nearestUnfound() {
+  let best = null, bd = Infinity;
+  for (const sp of WORLD.spots) {
+    if (save.found.includes(sp.id)) continue;
+    const d = hyp(sp.trail[0] - hero.x, sp.trail[1] - hero.y);
+    if (d < bd) { bd = d; best = sp; }
+  }
+  return best;
+}
+function compassTarget() {
+  if (modal) return null;
+  const now = performance.now();
+  let sp = null;
+  if (hintSpot && now < hintUntil) sp = WORLD.spots.find((s) => s.id === hintSpot && !save.found.includes(s.id));
+  else if (!brave()) sp = nearestUnfound();
+  if (!sp) return null;
+  const onTrail = hyp(sp.trail[0] - hero.x, sp.trail[1] - hero.y) < 140 || hyp(sp.x - hero.x, sp.y - hero.y) < 300;
+  if (onTrail) return null;
+  return { x: sp.trail[0], y: sp.trail[1] };
+}
+function worldHint(side) {
+  const sp = nearestUnfound();
+  if (!sp) return "You already found every kind in this hunt.";
+  hintSpot = sp.id; hintUntil = performance.now() + 9000;
+  const zone = [...WORLD.zones].reverse().find((z) => sp.trail[0] >= z.x) || WORLD.zones[0];
+  const dx = sp.trail[0] - hero.x;
+  const dir = Math.abs(dx) < 250 ? "close by" : dx > 0 ? "that way →" : "← that way";
+  return `${side.name} spotted tracks in ${zone.name}, ${dir}. Follow the arrow, then the glowing prints.`;
 }
 const KEYMAP = { ArrowLeft: "left", a: "left", A: "left", ArrowRight: "right", d: "right", D: "right",
   ArrowUp: "up", w: "up", W: "up", ArrowDown: "down", s: "down", S: "down" };
@@ -690,10 +904,16 @@ window.addEventListener("keydown", (e) => {
   if (!k) return;
   e.preventDefault();
   keys.add(k);
-  kick();
 });
 window.addEventListener("keyup", (e) => { const k = KEYMAP[e.key]; if (k) keys.delete(k); });
 window.addEventListener("blur", () => keys.clear());
+window.addEventListener("resize", () => { if (els && screen === "hunt") layoutCam(true); });
+/* read-only state for the automated regression test (no data leaves the device) */
+window.__bvDebug = {
+  get hero() { return { ...hero }; }, get buddy() { return { ...buddy }; }, get cam() { return { ...cam }; },
+  blocked: (x, y) => (grid ? blocked(x, y) : null), spots: () => WORLD.spots, world: () => ({ W: WORLD.W, H: WORLD.H }),
+  walkTo: (x, y) => walkTo(x, y)
+};
 
 function bindHold() {
   const hold = $("#hold");

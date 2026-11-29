@@ -118,23 +118,168 @@ export const defaultSave = () => ({
   arrivalDone: false
 });
 
-/* Full-body walking art. Two-frame sheets have a/b frames; others bob.
-   If an explorer has no walking art yet, the game falls back to Juni and says so. */
-export const WALK_ART = {
-  juni: { frames: ["juni-a.webp", "juni-b.webp"] },
-  ezra: { frames: ["ezra.webp"] },
-  eden: { frames: ["eden.webp"] },
-  caleb: { frames: ["caleb.webp"] },
-  clara: { frames: ["clara.webp"] },
-  micah: { frames: ["micah.webp"] },
-  mia: { frames: ["mia.webp"] },
-  asher: { frames: ["asher.webp"] },
-  abigail: { frames: ["abigail.webp"] },
-  pip: { frames: ["pip-a.webp", "pip-b.webp"], fly: true },
-  clover: { frames: ["clover-a.webp", "clover-b.webp"] },
-  olive: { frames: ["olive.webp"] },
-  penny: { frames: ["penny.webp"], fly: true },
-  jasper: { frames: ["jasper.webp"] },
-  ari: { frames: ["ari.webp"] },
-  bo: { frames: ["bo.webp"] }
+/* Cutout-rig sprite sheets (assets/walk/<id>.webp): n frames in a row, the last is idle.
+   ax/ay = feet anchor inside a frame; hw = height in world px at the front of the field.
+   If an explorer has no rig yet, the game falls back to Juni and says so. */
+export const RIGS = {
+ "juni": {
+  "file": "juni.webp",
+  "n": 9,
+  "w": 206,
+  "h": 440,
+  "ax": 0.458,
+  "ay": 1.0,
+  "kind": "biped",
+  "hw": 235
+ },
+ "ezra": {
+  "file": "ezra.webp",
+  "n": 9,
+  "w": 232,
+  "h": 440,
+  "ax": 0.497,
+  "ay": 1.0,
+  "kind": "biped",
+  "hw": 235
+ },
+ "eden": {
+  "file": "eden.webp",
+  "n": 9,
+  "w": 213,
+  "h": 440,
+  "ax": 0.471,
+  "ay": 1.0,
+  "kind": "biped",
+  "hw": 235
+ },
+ "caleb": {
+  "file": "caleb.webp",
+  "n": 9,
+  "w": 224,
+  "h": 440,
+  "ax": 0.462,
+  "ay": 1.0,
+  "kind": "biped",
+  "hw": 235
+ },
+ "clara": {
+  "file": "clara.webp",
+  "n": 9,
+  "w": 204,
+  "h": 440,
+  "ax": 0.436,
+  "ay": 1.0,
+  "kind": "biped",
+  "hw": 235
+ },
+ "micah": {
+  "file": "micah.webp",
+  "n": 9,
+  "w": 218,
+  "h": 440,
+  "ax": 0.453,
+  "ay": 1.0,
+  "kind": "biped",
+  "hw": 235
+ },
+ "mia": {
+  "file": "mia.webp",
+  "n": 9,
+  "w": 220,
+  "h": 440,
+  "ax": 0.462,
+  "ay": 1.0,
+  "kind": "biped",
+  "hw": 235
+ },
+ "asher": {
+  "file": "asher.webp",
+  "n": 9,
+  "w": 223,
+  "h": 440,
+  "ax": 0.461,
+  "ay": 1.0,
+  "kind": "biped",
+  "hw": 235
+ },
+ "abigail": {
+  "file": "abigail.webp",
+  "n": 9,
+  "w": 217,
+  "h": 440,
+  "ax": 0.455,
+  "ay": 1.0,
+  "kind": "biped",
+  "hw": 235
+ },
+ "bo": {
+  "file": "bo.webp",
+  "n": 9,
+  "w": 139,
+  "h": 300,
+  "ax": 0.478,
+  "ay": 0.993,
+  "kind": "biped",
+  "hw": 140
+ },
+ "clover": {
+  "file": "clover.webp",
+  "n": 9,
+  "w": 207,
+  "h": 300,
+  "ax": 0.46,
+  "ay": 0.988,
+  "kind": "quad",
+  "hw": 125
+ },
+ "olive": {
+  "file": "olive.webp",
+  "n": 9,
+  "w": 233,
+  "h": 300,
+  "ax": 0.5,
+  "ay": 1.0,
+  "kind": "quad",
+  "hw": 135
+ },
+ "jasper": {
+  "file": "jasper.webp",
+  "n": 9,
+  "w": 252,
+  "h": 330,
+  "ax": 0.437,
+  "ay": 0.998,
+  "kind": "quad",
+  "hw": 160
+ },
+ "ari": {
+  "file": "ari.webp",
+  "n": 9,
+  "w": 270,
+  "h": 300,
+  "ax": 0.471,
+  "ay": 1.0,
+  "kind": "quad",
+  "hw": 120
+ },
+ "pip": {
+  "file": "pip.webp",
+  "n": 7,
+  "w": 212,
+  "h": 220,
+  "ax": 0.354,
+  "ay": 0.995,
+  "kind": "bird",
+  "hw": 78
+ },
+ "penny": {
+  "file": "penny.webp",
+  "n": 7,
+  "w": 198,
+  "h": 220,
+  "ax": 0.423,
+  "ay": 0.995,
+  "kind": "bird",
+  "hw": 72
+ }
 };
