@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Lion (placeholder art)">
+  <rect width="512" height="512" rx="48" fill="#f8e6c0"/>
+  
+  <ellipse cx="256" cy="430" rx="140" ry="24" fill="#000" opacity=".12"/>
+  <circle cx="256" cy="230" r="110" fill="#C4722A"/>
+  <circle cx="256" cy="240" r="78" fill="#E8A84A"/>
+  <ellipse cx="270" cy="340" rx="90" ry="70" fill="#E8A84A"/>
+  <rect x="210" y="380" width="22" height="55" rx="8" fill="#C4722A"/>
+  <rect x="250" y="385" width="22" height="52" rx="8" fill="#C4722A"/>
+  <rect x="295" y="380" width="22" height="55" rx="8" fill="#C4722A"/>
+  <rect x="335" y="385" width="22" height="52" rx="8" fill="#C4722A"/>
+  <circle cx="230" cy="230" r="8" fill="#2C2416"/>
+  <circle cx="280" cy="230" r="8" fill="#2C2416"/>
+  <circle cx="233" cy="227" r="3" fill="#FFF"/>
+  <circle cx="283" cy="227" r="3" fill="#FFF"/>
+  <ellipse cx="256" cy="255" rx="16" ry="10" fill="#A15A2C"/>
+  <path d="M240 275 q16 16 32 0" fill="none" stroke="#7A3E1B" stroke-width="5" stroke-linecap="round"/>
+  <ellipse cx="360" cy="350" rx="14" ry="28" fill="#C4722A"/>
+
+  
+  <g id="ribbon">
+    <rect x="0" y="0" width="512" height="512" fill="none"/>
+    <rect x="0" y="14" width="210" height="36" rx="0" fill="#8B3A2A"/>
+    <text x="16" y="38" font-family="Georgia, serif" font-size="20" font-weight="700" fill="#F7F0E1">Placeholder art</text>
+  </g>
+</svg>

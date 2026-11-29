@@ -1,0 +1,119 @@
+/* Bible Voyage · Noah sample data
+   Verses: exact KJV, verified 28 Nov 2026 on Bible Gateway (and 27 Nov 2026 in the build plan).
+   The 24-kind roster is a playable stand-in, not a list named in Genesis. */
+
+export const SAVE_KEY = "bible-voyage-noah-sample";
+
+export const VERSES = {
+  gen614_16: {
+    ref: "Genesis 6:14–16",
+    text: "Make thee an ark of gopher wood; rooms shalt thou make in the ark, and shalt pitch it within and without with pitch. And this is the fashion which thou shalt make it of: The length of the ark shall be three hundred cubits, the breadth of it fifty cubits, and the height of it thirty cubits. A window shalt thou make to the ark, and in a cubit shalt thou finish it above; and the door of the ark shalt thou set in the side thereof; with lower, second, and third stories shalt thou make it."
+  },
+  gen622: {
+    ref: "Genesis 6:22",
+    text: "Thus did Noah; according to all that God commanded him, so did he."
+  },
+  gen72_3: {
+    ref: "Genesis 7:2–3",
+    text: "Of every clean beast thou shalt take to thee by sevens, the male and his female: and of beasts that are not clean by two, the male and his female. Of fowls also of the air by sevens, the male and the female; to keep seed alive upon the face of all the earth."
+  },
+  ps119105: {
+    ref: "Psalm 119:105",
+    text: "Thy word is a lamp unto my feet, and a light unto my path."
+  }
+};
+
+export const EXPLORERS = [
+  { id: "juni", name: "Juni", file: "explorer_juni.jpg", line: "The pathfinder who found the Lamplight Compass." },
+  { id: "ezra", name: "Ezra", file: "explorer_ezra.jpg", line: "The careful map-keeper." },
+  { id: "eden", name: "Eden", file: "explorer_eden.jpg", line: "The animal friend." },
+  { id: "caleb", name: "Caleb", file: "explorer_caleb.jpg", line: "The brave heart." },
+  { id: "clara", name: "Clara", file: "explorer_clara.jpg", line: "The light-bearer." },
+  { id: "micah", name: "Micah", file: "explorer_micah.jpg", line: "The curious scout." },
+  { id: "mia", name: "Mia", file: "explorer_mia.jpg", line: "The kind helper." },
+  { id: "asher", name: "Asher", file: "explorer_asher.jpg", line: "The joyful spark." },
+  { id: "abigail", name: "Abigail", file: "explorer_abigail.jpg", line: "The wise planner." }
+];
+
+export const SIDEKICKS = [
+  { id: "pip", name: "Pip", kind: "dove", file: "sidekick_pip.jpg", line: "Hint helper who flies ahead." },
+  { id: "clover", name: "Clover", kind: "lamb", file: "sidekick_clover.jpg", line: "Brave but shy." },
+  { id: "olive", name: "Olive", kind: "colt", file: "sidekick_olive.jpg", line: "A patient, eager young colt." },
+  { id: "penny", name: "Penny", kind: "sparrow", file: "sidekick_penny.jpg", line: "Tiny and brave." },
+  { id: "jasper", name: "Jasper", kind: "camel calf", file: "sidekick_jasper.jpg", line: "A long-walk pal." },
+  { id: "ari", name: "Ari", kind: "lion cub", file: "sidekick_lion.jpg", line: "Brave and loyal." },
+  { id: "bo", name: "Bo", kind: "bear cub", file: "sidekick_bear.jpg", line: "A gentle little protector." }
+];
+
+/** First hunt (locked): eight kinds on screen. */
+export const HUNT_ORDER = ["ox", "sheep", "goat", "hart", "dove", "camel", "lion", "raven"];
+
+/**
+ * Full 24-kind roster with true boarding counts.
+ * Fowls board by sevens (14) per Genesis 7:3, including the raven.
+ * Creeping things board two each (Aaron, 27 Nov 2026).
+ */
+export const ROSTER = [
+  { id: "ox", name: "Ox", tag: "Clean beast", board: 14, inHunt: true, mark: "hoof", note: "A strong farm animal." },
+  { id: "sheep", name: "Sheep", tag: "Clean beast", board: 14, inHunt: true, mark: "hoof", note: "Soft and woolly." },
+  { id: "goat", name: "Goat", tag: "Clean beast", board: 14, inHunt: true, mark: "hoof", note: "An ark animal, not a sidekick." },
+  { id: "hart", name: "Hart", tag: "Clean beast", board: 14, inHunt: true, mark: "hoof", note: "A deer." },
+  { id: "dove", name: "Dove", tag: "Clean fowl", board: 14, inHunt: true, mark: "wing", note: "A story bird, not Pip." },
+  { id: "turtledove", name: "Turtledove", tag: "Clean fowl", board: 14, inHunt: false, mark: "wing", note: "Not in this hunt." },
+  { id: "camel", name: "Camel", tag: "Unclean beast", board: 2, inHunt: true, mark: "pad", note: "An ark animal, not Jasper." },
+  { id: "coney", name: "Coney", tag: "Unclean beast", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." },
+  { id: "hare", name: "Hare", tag: "Unclean beast", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." },
+  { id: "swine", name: "Swine", tag: "Unclean beast", board: 2, inHunt: false, mark: "pad", note: "An ark animal, not a character. Not in this hunt." },
+  { id: "lion", name: "Lion", tag: "Unclean beast", board: 2, inHunt: true, mark: "pad", note: "An ark animal, not Ari." },
+  { id: "bear", name: "Bear", tag: "Unclean beast", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." },
+  { id: "horse", name: "Horse", tag: "Unclean beast", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." },
+  { id: "ass", name: "Ass", tag: "Unclean beast", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." },
+  { id: "elephant", name: "Elephant", tag: "Unclean beast", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." },
+  { id: "wolf", name: "Wolf", tag: "Unclean beast", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." },
+  { id: "dog", name: "Dog", tag: "Unclean beast", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." },
+  { id: "eagle", name: "Eagle", tag: "Unclean fowl", board: 14, inHunt: false, mark: "wing", note: "Not in this hunt." },
+  { id: "raven", name: "Raven", tag: "Unclean fowl", board: 14, inHunt: true, mark: "wing", note: "A story bird, not Pip. Fowls board by sevens." },
+  { id: "owl", name: "Owl", tag: "Unclean fowl", board: 14, inHunt: false, mark: "wing", note: "Not in this hunt." },
+  { id: "vulture", name: "Vulture", tag: "Unclean fowl", board: 14, inHunt: false, mark: "wing", note: "Not in this hunt." },
+  { id: "weasel", name: "Weasel", tag: "Creeping", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." },
+  { id: "mouse", name: "Mouse", tag: "Creeping", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." },
+  { id: "tortoise", name: "Tortoise", tag: "Creeping", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." }
+];
+
+export const TOTAL_KINDS = ROSTER.length;
+export const TOTAL_ANIMALS = ROSTER.reduce((n, k) => n + k.board, 0);
+
+export const HUNT_SPOTS = [
+  { id: "ox", x: 10, y: 58, track: "tracks.svg" },
+  { id: "sheep", x: 22, y: 70, track: "tracks.svg" },
+  { id: "goat", x: 34, y: 54, track: "tracks.svg" },
+  { id: "hart", x: 46, y: 48, track: "tracks.svg" },
+  { id: "dove", x: 58, y: 28, track: "tracks-bird.svg" },
+  { id: "camel", x: 70, y: 66, track: "tracks.svg" },
+  { id: "lion", x: 82, y: 56, track: "tracks.svg" },
+  { id: "raven", x: 90, y: 24, track: "tracks-bird.svg" }
+];
+
+export function kindById(id) {
+  return ROSTER.find((k) => k.id === id);
+}
+
+export function explorerById(id) {
+  return EXPLORERS.find((e) => e.id === id) || EXPLORERS[0];
+}
+
+export function sidekickById(id) {
+  return SIDEKICKS.find((s) => s.id === id) || SIDEKICKS[0];
+}
+
+export const defaultSave = () => ({
+  v: 1,
+  explorer: null,
+  sidekick: null,
+  found: [],
+  stamp: false,
+  ageBand: "little",
+  captions: true,
+  reducedMotion: false,
+  arrivalDone: false
+});

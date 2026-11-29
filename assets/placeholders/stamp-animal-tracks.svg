@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Passport stamp (placeholder art)">
+  <defs>
+    <filter id="press" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#5C3A1A" flood-opacity=".25"/>
+    </filter>
+  </defs>
+  <circle cx="256" cy="256" r="230" fill="#F7F0E1" stroke="#1F6F7A" stroke-width="18" filter="url(#press)"/>
+  <circle cx="256" cy="256" r="210" fill="none" stroke="#C9A227" stroke-width="6" stroke-dasharray="12 10"/>
+  <path d="M90 300 A166 166 0 0 1 422 300" fill="none" stroke="#C0392B" stroke-width="18" stroke-linecap="round"/>
+  <path d="M110 300 A146 146 0 0 1 402 300" fill="none" stroke="#E8943A" stroke-width="18" stroke-linecap="round"/>
+  <path d="M130 300 A126 126 0 0 1 382 300" fill="none" stroke="#E8C56B" stroke-width="18" stroke-linecap="round"/>
+  <path d="M150 300 A106 106 0 0 1 362 300" fill="none" stroke="#3FA37A" stroke-width="18" stroke-linecap="round"/>
+  <path d="M170 300 A86 86 0 0 1 342 300" fill="none" stroke="#2A8A8A" stroke-width="18" stroke-linecap="round"/>
+  <path d="M190 300 A66 66 0 0 1 322 300" fill="none" stroke="#3B6EA5" stroke-width="18" stroke-linecap="round"/>
+  <text x="256" y="360" text-anchor="middle" font-family="Georgia, serif" font-size="36" fill="#1F6F7A" font-weight="700">ANIMAL TRACKS</text>
+  <text x="256" y="400" text-anchor="middle" font-family="Georgia, serif" font-size="20" fill="#8B3A2A">Placeholder stamp</text>
+</svg>

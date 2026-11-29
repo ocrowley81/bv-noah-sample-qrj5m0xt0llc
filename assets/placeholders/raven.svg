@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Raven (placeholder art)">
+  <rect width="512" height="512" rx="48" fill="#dbe3ea"/>
+  
+  <ellipse cx="256" cy="400" rx="120" ry="22" fill="#000" opacity=".12"/>
+  <ellipse cx="270" cy="280" rx="120" ry="70" fill="#2B2F36"/>
+  <path d="M250 280 q80 -50 140 0 q-70 24 -100 10 q-10 -28 -40 -10z" fill="#1A1D22"/>
+  <circle cx="170" cy="250" r="46" fill="#2B2F36"/>
+  <path d="M125 252 l-48 6 l48 10z" fill="#1A1D22"/>
+  <circle cx="155" cy="242" r="7" fill="#E8C56B"/>
+  <circle cx="157" cy="240" r="2.5" fill="#FFF"/>
+  <path d="M230 330 q20 40 8 70" fill="none" stroke="#1A1D22" stroke-width="8" stroke-linecap="round"/>
+  <path d="M255 332 q10 42 0 70" fill="none" stroke="#1A1D22" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="300" cy="270" r="10" fill="#4A5160" opacity=".5"/>
+
+  
+  <g id="ribbon">
+    <rect x="0" y="0" width="512" height="512" fill="none"/>
+    <rect x="0" y="14" width="210" height="36" rx="0" fill="#8B3A2A"/>
+    <text x="16" y="38" font-family="Georgia, serif" font-size="20" font-weight="700" fill="#F7F0E1">Placeholder art</text>
+  </g>
+</svg>

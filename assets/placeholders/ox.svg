@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Ox (placeholder art)">
+  <rect width="512" height="512" rx="48" fill="#f3e3c4"/>
+  
+  <ellipse cx="256" cy="420" rx="140" ry="28" fill="#000" opacity=".12"/>
+  <ellipse cx="270" cy="300" rx="130" ry="90" fill="#8B5A2B"/>
+  <ellipse cx="270" cy="300" rx="130" ry="90" fill="none" stroke="#5C3A1A" stroke-width="8"/>
+  <rect x="200" y="350" width="28" height="80" rx="10" fill="#6B4420"/>
+  <rect x="300" y="350" width="28" height="80" rx="10" fill="#6B4420"/>
+  <rect x="230" y="350" width="28" height="80" rx="10" fill="#7A4E24"/>
+  <rect x="330" y="355" width="28" height="75" rx="10" fill="#7A4E24"/>
+  <circle cx="160" cy="250" r="70" fill="#8B5A2B"/>
+  <circle cx="160" cy="250" r="70" fill="none" stroke="#5C3A1A" stroke-width="8"/>
+  <ellipse cx="118" cy="275" rx="28" ry="18" fill="#6B4420"/>
+  <path d="M110 200 q-30 -70 20 -90" fill="none" stroke="#D9C4A0" stroke-width="16" stroke-linecap="round"/>
+  <path d="M150 195 q10 -75 55 -80" fill="none" stroke="#D9C4A0" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="138" cy="240" r="8" fill="#2C2416"/>
+  <circle cx="142" cy="237" r="3" fill="#FFF"/>
+  <ellipse cx="400" cy="280" rx="16" ry="28" fill="#6B4420"/>
+
+  
+  <g id="ribbon">
+    <rect x="0" y="0" width="512" height="512" fill="none"/>
+    <rect x="0" y="14" width="210" height="36" rx="0" fill="#8B3A2A"/>
+    <text x="16" y="38" font-family="Georgia, serif" font-size="20" font-weight="700" fill="#F7F0E1">Placeholder art</text>
+  </g>
+</svg>
