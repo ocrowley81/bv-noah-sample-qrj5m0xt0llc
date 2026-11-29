@@ -2,11 +2,11 @@ import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
   TOTAL_KINDS, TOTAL_ANIMALS, HUNT_SPOTS, kindById, explorerById,
   sidekickById, defaultSave, RIGS
-} from "./data.js?v=7.1";
-import { WORLD } from "./world-data.js?v=7.1";
+} from "./data.js?v=7.2";
+import { WORLD } from "./world-data.js?v=7.2";
 
-const BUILD_ID = "7.1";
-const BUILD_LABEL = "Build v7.1 · Nov 29, 2026";
+const BUILD_ID = "7.2";
+const BUILD_LABEL = "Build v7.2 · Nov 29, 2026";
 
 const stage = document.getElementById("stage");
 const $ = (sel, el = stage) => el.querySelector(sel);
@@ -254,7 +254,9 @@ function huntScreen() {
       </div>
       <div class="world-wrap" id="world-wrap">
         ${worldHTML()}
-        ${!done ? `<div class="pan-hint" id="pan-hint">${matchMedia("(hover: hover)").matches ? "Click to walk · arrow keys" : "Tap to walk"}</div>` : ""}
+        ${!done ? `<div class="pan-hint" id="pan-hint">${matchMedia("(hover: hover)").matches
+          ? `<b>Click</b> where you want to walk<span class="ph-or">or use</span><kbd aria-label="arrow keys">← ↑ ↓ →</kbd>`
+          : `<b>Tap</b> where you want to walk`}</div>` : ""}
       </div>
       <div class="caption" ${save.captions ? "" : "hidden"}>
         <p>${caption}</p>
@@ -504,13 +506,17 @@ const hero = { x: WORLD.start.x, y: WORLD.start.y, face: 1, dist: 0, moving: fal
 const buddy = { x: WORLD.start.x - 110, y: WORLD.start.y - 10, face: 1, dist: 0, moving: false, alt: 0, hop: 0, ...newPose() };
 /* pose: which view (side / front = walking down the screen / back = walking up), plus a damped spring that
    lets hair, hems, ears and tails swing on after the body stops, then settle. */
-function newPose() { return { view: "side", svx: 0, svy: 0, hold: 0, sw: 0, swv: 0, was: false, idleT: 0, col: 0, row: 0, switches: 0 }; }
+function newPose() { return { ph: 0, turn: 0, pf: 1, pv: "side", view: "side", svx: 0, svy: 0, hold: 0, sw: 0, swv: 0, was: false, idleT: 0, col: 0, row: 0, switches: 0 }; }
 let crumbs = [];
 let path = [];
 let pendingFind = null;
 let hintSpot = null, hintUntil = 0;
 const cam = { x: 0, y: 0, s: 1, ready: false };
 let els = null, rafId = 0, lastT = 0, clock = 0;
+const STEP = 1 / 120;   // v7.2: fixed simulation step; drawing interpolates between steps
+let acc = 0, alpha = 1;
+const view = { w: 1, h: 1 };   // cached world-window size (read on resize only, never every frame)
+function measureWrap() { if (els && els.wrap) { view.w = els.wrap.clientWidth || 1; view.h = els.wrap.clientHeight || 1; } }
 const keys = new Set();
 const brave = () => save.ageBand === "brave";
 
@@ -647,6 +653,18 @@ function printsFor(sp) {
   }
   return h;
 }
+// v7.2: found animals are sized by their real visible height next to the explorer (235 tall at depth 1)
+const ANIMAL_H = { ox: 230, camel: 260, hart: 200, lion: 170, sheep: 140, goat: 140, raven: 85, dove: 80 };   // birds a touch larger than life so small hands can spot them
+const ANIMAL_AR = { ox: 535, sheep: 449, goat: 430, hart: 355, dove: 359, camel: 376, lion: 465, raven: 445 };   // art width at 560 tall
+const ART_PAD = 21 / 560;   // transparent padding top and bottom in assets/final art
+// where a found animal shows itself (the raven hid in the olive tree and the dove behind a bush; they hop out beside them)
+const REVEAL = { raven: { x: 1390, y: 470 }, dove: { x: 1862, y: 632 } };
+function animalAt(sp) { return REVEAL[sp.id] || { x: sp.x, y: sp.y }; }
+function animalBox(sp) {
+  const at = animalAt(sp), d = depth(at.y);
+  const vis = (ANIMAL_H[sp.id] || 180) * d, full = vis / (1 - 2 * ART_PAD), w = full * (ANIMAL_AR[sp.id] || 450) / 560;
+  return `left:${at.x}px;top:${(at.y + full * ART_PAD).toFixed(1)}px;width:${w.toFixed(1)}px;height:${full.toFixed(1)}px;z-index:${Math.round(at.y)}`;
+}
 function worldHTML() {
   const e = rigFor(save.explorer || "juni", "juni");
   const k = rigFor(save.sidekick || "pip", "pip");
@@ -661,7 +679,7 @@ function worldHTML() {
     const kd = kindById(sp.id), d = depth(sp.y);
     const isFound = found.has(sp.id);
     const animal = isFound
-      ? `<div class="animal-at ${lastFound === sp.id ? "pop" : ""}" style="left:${sp.x}px;top:${sp.y}px;width:${210 * sp.s * d}px;z-index:${Math.round(sp.y)}">
+      ? `<div class="animal-at ${lastFound === sp.id ? "pop" : ""}" data-id="${sp.id}" style="${animalBox(sp)}">
            <img draggable="false" src="${fin(sp.id + ".webp")}" alt="${kd.name}"><span class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></div>`
       : printsFor(sp);
     const btn = isFound ? "" : `<button class="spot-btn" data-act="spot" data-id="${sp.id}" aria-label="Tracks: walk here to look for an animal"
@@ -719,6 +737,10 @@ function bindWorld() {
     const r = els.minimap.getBoundingClientRect();
     walkTo((e.clientX - r.left) / r.width * WORLD.W, (e.clientY - r.top) / r.height * WORLD.H);
   });
+  measureWrap();
+  if (window.ResizeObserver) { els.ro = new ResizeObserver(() => { measureWrap(); layoutCam(true); }); els.ro.observe(wrap); }
+  for (const who of [hero, buddy]) { who.px = who.x; who.py = who.y; }
+  acc = 0; alpha = 1;
   layoutCam(true);
   draw();
   if (!rafId) { lastT = performance.now(); rafId = requestAnimationFrame(tick); }
@@ -732,14 +754,25 @@ function showTapRing(t) {
   setTimeout(() => ring.remove(), 700);
 }
 function layoutCam(snap) {
-  const { wrap } = els;
-  const w = wrap.clientWidth, h = wrap.clientHeight;
+  const w = view.w, h = view.h;
+  const hx = rx(hero), hy = ry(hero);
   // phones: 1.3x the field height; wide desktop windows zoom in so the world stays several screens wide
   cam.s = Math.min(Math.max(h * 1.3 / WORLD.H, w * 3.1 / WORLD.W), h * 2.6 / WORLD.H);
   const vw = w / cam.s, vh = h / cam.s;
-  const tx = clamp(hero.x - vw / 2, 0, WORLD.W - vw), ty = clamp(hero.y - vh * 0.62, 0, WORLD.H - vh);
-  if (snap || !cam.ready || save.reducedMotion) { cam.x = tx; cam.y = ty; cam.ready = true; }
-  else { const k = 1 - Math.pow(0.003, lastDt); cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k; }
+  const tx = clamp(hx - vw / 2, 0, WORLD.W - vw), ty = clamp(hy - vh * 0.62, 0, WORLD.H - vh);
+  if (snap || !cam.ready || save.reducedMotion) { cam.x = tx; cam.y = ty; cam.vx = 0; cam.vy = 0; cam.ready = true; }
+  else {
+    // critically damped follow: no snapping, no overshoot, smooth at any frame rate
+    const wn = 5.5, dt = Math.min(lastDt, 0.05);
+    for (const a of ["x", "y"]) {
+      const t = a === "x" ? tx : ty, v = a === "x" ? "vx" : "vy";
+      const f = 1 + 2 * dt * wn, oo = wn * wn, hoo = dt * oo, hhoo = dt * hoo, det = 1 / (f + hhoo);
+      const nx = (f * cam[a] + dt * cam[v] + hhoo * t) * det; cam[v] = (cam[v] + hoo * (t - cam[a])) * det; cam[a] = nx;
+    }
+  }
+}
+function rx(who) { return who.px === undefined ? who.x : who.px + (who.x - who.px) * alpha; }
+function ry(who) { return who.py === undefined ? who.y : who.py + (who.y - who.py) * alpha;
 }
 let lastDt = 0.016;
 let loopCount = 0, loopFrame = -1;
@@ -748,7 +781,18 @@ function tick(t) {
   if (t === loopFrame) loopCount++; else { loopFrame = t; loopCount = 1; }
   if (screen !== "hunt" || !els || !document.body.contains(els.wrap)) return;
   const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t; lastDt = dt; clock += dt;
-  if (!modal) step(dt);
+  if (!modal) {
+    acc += dt;
+    let n = 0;
+    while (acc >= STEP && n < 8) {
+      hero.px = hero.x; hero.py = hero.y; buddy.px = buddy.x; buddy.py = buddy.y;
+      step(STEP); acc -= STEP; n++;
+      if (modal || screen !== "hunt" || !els) break;
+    }
+    if (n === 8) acc = 0;
+    alpha = save.reducedMotion ? 1 : clamp(acc / STEP, 0, 1);
+  } else alpha = 1;
+  if (screen !== "hunt" || !els) return;
   layoutCam(false);
   draw();
   // a find re-renders and may already have restarted the loop; never run two loops at once
@@ -779,6 +823,7 @@ function step(dt) {
   hero.moving = moved > 0.01 || path.length > 0;
   updatePose(hero, (hero.x - ox) / (dt || 0.016), (hero.y - oy) / (dt || 0.016), moved > 0.01, dt);
   hero.dist += moved;
+  advanceGait(rigFor(save.explorer || "juni", "juni"), hero, moved);
   const lc = crumbs[crumbs.length - 1];
   if (hyp(hero.x - lc.x, hero.y - lc.y) > 5) { crumbs.push({ x: hero.x, y: hero.y }); if (crumbs.length > 500) crumbs.shift(); }
   // found when the explorer walks near an animal's hiding place
@@ -796,10 +841,10 @@ function stepBuddy(dt) {
   const dh = depth(hero.y), db = depth(buddy.y);
   const followD = (fly ? 85 : 120) * dh, minGap = (fly ? 45 : 75) * dh;
   // target: a point on the explorer's own path, followD behind her
-  let need = followD, tx = crumbs[0].x, ty = crumbs[0].y;
+  let need = followD, tx = crumbs[0].x, ty = crumbs[0].y, tIdx = 0;
   for (let i = crumbs.length - 1; i > 0; i--) {
     const a = crumbs[i], b = crumbs[i - 1], seg = hyp(a.x - b.x, a.y - b.y);
-    if (need <= seg) { const f = need / seg; tx = a.x + (b.x - a.x) * f; ty = a.y + (b.y - a.y) * f; break; }
+    if (need <= seg) { const f = need / seg; tx = a.x + (b.x - a.x) * f; ty = a.y + (b.y - a.y) * f; tIdx = i - 1; break; }
     need -= seg;
   }
   const gap = hyp(hero.x - buddy.x, hero.y - buddy.y);
@@ -813,6 +858,24 @@ function stepBuddy(dt) {
       if (!blocked(ax, ay)) { tx = ax; ty = ay; }
     }
   }
+  // walking straight down or up the screen: step out to the side so it is not hidden behind her
+  let latWant = 0;
+  if (!fly && hero.moving && hero.view !== "side") {
+    const side = buddy.x < hero.x - 4 ? -1 : buddy.x > hero.x + 4 ? 1 : (buddy.lside || -1);
+    buddy.lside = side;
+    const lx = tx + side * 0.45 * followD;
+    if (!blocked(lx, ty) && los(tx, ty, lx, ty)) latWant = side * 0.45 * followD;
+  }
+  buddy.lat = (buddy.lat || 0) + (latWant - (buddy.lat || 0)) * (1 - Math.exp(-dt / 0.35));
+  if (buddy.lat && !blocked(tx + buddy.lat, ty) && los(tx, ty, tx + buddy.lat, ty)) tx += buddy.lat;
+  // never cut a corner across water: if the straight line is blocked, route around it with A* (re-planned a few times a second)
+  if (!fly && !los(buddy.x, buddy.y, tx, ty)) {
+    buddy.pAge = (buddy.pAge || 0) + dt;
+    const end = buddy.bpath && buddy.bpath.length ? buddy.bpath[buddy.bpath.length - 1] : null;
+    if (!end || buddy.pAge > 0.4 || hyp(end.x - tx, end.y - ty) > 60) { buddy.bpath = findPath(buddy.x, buddy.y, tx, ty) || []; buddy.pAge = 0; }
+    while (buddy.bpath.length > 1 && hyp(buddy.bpath[0].x - buddy.x, buddy.bpath[0].y - buddy.y) < 4) buddy.bpath.shift();
+    if (buddy.bpath.length) { tx = buddy.bpath[0].x; ty = buddy.bpath[0].y; }
+  } else buddy.bpath = null;
   const dx = tx - buddy.x, dy = ty - buddy.y, dd = hyp(dx, dy);
   // start/stop with hysteresis so it never creeps or jitters
   if (!buddy.going && dd > 14 * db) buddy.going = true;
@@ -825,13 +888,18 @@ function stepBuddy(dt) {
     const sp = base * buddy.gait * (dd < 20 * db ? 0.7 : 1);
     const m = Math.min(dd, sp * dt);
     const vx = dx / dd, vy = dy / dd;
-    buddy.x += vx * m; buddy.y += vy * m; moved = m;
+    let nx = buddy.x + vx * m, ny = buddy.y + vy * m;
+    if (!fly && blocked(nx, ny) && !blocked(buddy.x, buddy.y)) {
+      if (!blocked(nx, buddy.y)) ny = buddy.y; else if (!blocked(buddy.x, ny)) nx = buddy.x; else { nx = buddy.x; ny = buddy.y; }
+    }
+    moved = hyp(nx - buddy.x, ny - buddy.y); buddy.x = nx; buddy.y = ny;
     buddy.vx = vx;
     if (Math.abs(vx) > 0.25) buddy.face = vx > 0 ? 1 : -1;  // always faces the way it walks
   }
   const bvx = buddy.going && dd > 0.5 ? dx / dd : 0, bvy = buddy.going && dd > 0.5 ? dy / dd : 0;
   buddy.moving = moved > 0.02;
   buddy.dist += moved;
+  advanceGait(rig, buddy, moved);
   updatePose(buddy, bvx, bvy, buddy.moving || (fly && buddy.alt > 4 && hero.moving), dt);
   if (fly) {
     const want = buddy.moving || hero.moving ? 75 * db : 0;
@@ -870,7 +938,14 @@ function updatePose(who, vx, vy, moving, dt) {
     if (Math.abs(who.sw) < 0.02 && Math.abs(who.swv) < 0.05) { who.sw = 0; who.swv = 0; }
   }
   who.was = moving;
+  // squash-turn: a quick narrow-and-back on every view change or face flip, so turning reads as turning
+  if (who.view !== who.pv || (who.view === "side" && who.face !== who.pf)) { if (!save.reducedMotion) who.turn = TURN_T; who.pv = who.view; who.pf = who.face; }
+  who.turn = Math.max(0, who.turn - dt);
 }
+const TURN_T = 0.16;
+function gaitCycle(rig, who) { return (rig.kind === "biped" ? 0.8 : 0.62) * rig.hw * depth(who.y) * (who.view === "side" ? 1 : 0.8); }
+// v7.2: legs advance by distance walked at the CURRENT depth, accumulated, so moving up/down the field never skates
+function advanceGait(rig, who, moved) { if (moved > 0) who.ph = (who.ph + moved / gaitCycle(rig, who)) % 1; }
 function idleCol(rig, who) {
   const i = Math.max(0, Math.min(rig.idleN - 1, Math.round((Math.max(-1, Math.min(1, who.sw)) + 1) / 2 * (rig.idleN - 1))));
   return rig.walkN + i;
@@ -883,28 +958,30 @@ function frameFor(rig, who) {
   }
   if (!who.moving) return idleCol(rig, who);
   // one full cycle = two steps; matched to leg length so feet don't skate
-  const cycle = (rig.kind === "biped" ? 0.8 : 0.62) * rig.hw * depth(who.y) * (who.view === "side" ? 1 : 0.8);
-  return Math.floor((who.dist / cycle) * walkN) % walkN;
+  return Math.floor(who.ph * walkN) % walkN;
 }
 function placeSprite(el, rig, who, frame, lift = 0) {
-  const d = depth(who.y), h = rig.hw * d, w = h * rig.w / rig.h;
+  const X = rx(who), Y = ry(who);
+  const d = depth(Y), h = rig.hw * d, w = h * rig.w / rig.h;
   const row = Math.min(rig.rows - 1, VIEW_ROW[who.view] || 0);
   who.col = frame; who.row = row;
-  el.style.width = w + "px"; el.style.height = h + "px";
-  el.style.left = (who.x - rig.ax * w) + "px";
-  el.style.top = (who.y - rig.ay * h - lift) + "px";
+  if (el._w !== w) { el.style.width = w + "px"; el.style.height = h + "px"; el._w = w; }
+  el.style.left = (X - rig.ax * w).toFixed(2) + "px";
+  el.style.top = (Y - rig.ay * h - lift).toFixed(2) + "px";
   // a flying bird draws over the explorer only when it is level with or in front of her, not behind her
-  el.style.zIndex = String(Math.round(who.y) + (rig.kind === "bird" && lift > 4 && who !== hero && who.y > hero.y - 30 ? 400 : 1));
+  const z = String(Math.round(who.y) + (rig.kind === "bird" && lift > 4 && who !== hero && who.y > hero.y - 30 ? 400 : 1));
+  if (el.style.zIndex !== z) el.style.zIndex = z;
   el.style.backgroundPosition = `${frame / (rig.cols - 1) * 100}% ${rig.rows > 1 ? row / (rig.rows - 1) * 100 : 0}%`;
   // breathing: a slow, tiny rise and fall while standing still (off with reduce motion)
   const breathe = !who.moving && !save.reducedMotion && lift < 4 ? 1 + 0.012 * Math.sin(who.idleT * 2 * Math.PI / 3.2) : 1;
-  el.style.transform = `scale(${row === 0 ? who.face : 1}, ${breathe.toFixed(4)})`;
-  el.style.transformOrigin = `${rig.ax * 100}% ${rig.ay * 100}%`;
+  const tq = who.turn > 0 ? 1 - 0.2 * Math.sin((1 - who.turn / TURN_T) * Math.PI) : 1;
+  el.style.transform = `scale(${((row === 0 ? who.face : 1) * tq).toFixed(4)}, ${breathe.toFixed(4)})`;
+  if (!el._to) { el.style.transformOrigin = `${rig.ax * 100}% ${rig.ay * 100}%`; el._to = 1; }
 }
 function draw() {
   if (!els) return;
   const e = rigFor(save.explorer || "juni", "juni"), k = rigFor(save.sidekick || "pip", "pip");
-  els.world.style.transform = `translate(${-cam.x * cam.s}px, ${-cam.y * cam.s}px) scale(${cam.s})`;
+  els.world.style.transform = `translate3d(${(-cam.x * cam.s).toFixed(2)}px, ${(-cam.y * cam.s).toFixed(2)}px, 0) scale(${cam.s})`;
   placeSprite(els.hero, e, hero, frameFor(e, hero));
   let lift = buddy.alt;
   if (buddy.hop > 0 && buddy.hop < 0.35) lift += Math.sin(buddy.hop / 0.35 * Math.PI) * 14;
@@ -918,13 +995,13 @@ function draw() {
     if (els.printState.get(p) !== lit) { p.classList.toggle("lit", lit); els.printState.set(p, lit); }
   }
   // minimap
-  els.mmHero.style.left = hero.x / WORLD.W * 100 + "%"; els.mmHero.style.top = hero.y / WORLD.H * 100 + "%";
-  const vw = els.wrap.clientWidth / cam.s, vh = els.wrap.clientHeight / cam.s;
+  els.mmHero.style.left = rx(hero) / WORLD.W * 100 + "%"; els.mmHero.style.top = ry(hero) / WORLD.H * 100 + "%";
+  const vw = view.w / cam.s, vh = view.h / cam.s;
   Object.assign(els.mmView.style, { left: cam.x / WORLD.W * 100 + "%", top: cam.y / WORLD.H * 100 + "%", width: vw / WORLD.W * 100 + "%", height: vh / WORLD.H * 100 + "%" });
   // compass: always on for Little Explorer while off-trail; Brave Explorer after Hint
   const target = compassTarget();
   if (target) {
-    const sx = (hero.x - cam.x) * cam.s, sy = (hero.y - e.hw * depth(hero.y) - cam.y) * cam.s - 26;
+    const sx = (rx(hero) - cam.x) * cam.s, sy = (ry(hero) - e.hw * depth(ry(hero)) - cam.y) * cam.s - 26;
     const a = Math.atan2(target.y - hero.y, target.x - hero.x) * 180 / Math.PI;
     els.compass.classList.remove("hidden");
     els.compass.style.left = sx + "px"; els.compass.style.top = sy + "px";
@@ -971,7 +1048,7 @@ window.addEventListener("keydown", (e) => {
 });
 window.addEventListener("keyup", (e) => { const k = KEYMAP[e.key]; if (k) keys.delete(k); });
 window.addEventListener("blur", () => keys.clear());
-window.addEventListener("resize", () => { if (els && screen === "hunt") layoutCam(true); });
+window.addEventListener("resize", () => { if (els && screen === "hunt") { measureWrap(); layoutCam(true); } });
 /* read-only state for the automated regression test (no data leaves the device) */
 window.__bvDebug = {
   build: BUILD_ID, depth: (y) => depth(y),
@@ -983,9 +1060,11 @@ window.__bvDebug = {
   setReduced: (v) => { save.reducedMotion = !!v; },  // test-only, not saved
   rigs: () => ({ hero: rigFor(save.explorer || "juni", "juni"), buddy: rigFor(save.sidekick || "pip", "pip") }),
   get hero() { return { ...hero }; }, get buddy() { return { ...buddy }; }, get cam() { return { ...cam }; },
-  place: (x, y) => { hero.x = x; hero.y = y; path = []; seedCrumbs(); buddy.x = x - 110; buddy.y = y; buddy.going = false; },
+  place: (x, y) => { hero.x = x; hero.y = y; path = []; seedCrumbs(); buddy.x = x - 110; buddy.y = y; if (grid && blocked(buddy.x, buddy.y)) buddy.x = x; buddy.going = false; hero.px = hero.x; hero.py = hero.y; buddy.px = buddy.x; buddy.py = buddy.y; },
   blocked: (x, y) => (grid ? blocked(x, y) : null), spots: () => WORLD.spots, world: () => ({ W: WORLD.W, H: WORLD.H, bridge: WORLD.bridge, props: WORLD.props }),
-  walkTo: (x, y) => walkTo(x, y)
+  walkTo: (x, y) => walkTo(x, y),
+  animals: () => WORLD.spots.map((sp) => ({ id: sp.id, ...animalAt(sp), h: ANIMAL_H[sp.id] })),
+  get crumbs() { return crumbs.length; }
 };
 
 function bindHold() {
