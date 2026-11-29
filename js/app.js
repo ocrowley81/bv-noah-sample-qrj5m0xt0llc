@@ -2,8 +2,11 @@ import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
   TOTAL_KINDS, TOTAL_ANIMALS, HUNT_SPOTS, kindById, explorerById,
   sidekickById, defaultSave, RIGS
-} from "./data.js";
-import { WORLD } from "./world-data.js";
+} from "./data.js?v=6";
+import { WORLD } from "./world-data.js?v=6";
+
+const BUILD_ID = "6";
+const BUILD_LABEL = "Build v6 · Nov 28, 2026";
 
 const stage = document.getElementById("stage");
 const $ = (sel, el = stage) => el.querySelector(sel);
@@ -74,6 +77,7 @@ function chime(kind = "find") {
 
 function render() {
   stage.classList.toggle("reduced", !!save.reducedMotion);
+  stage.classList.toggle("wide", screen === "hunt");
   if (screen === "title") stage.innerHTML = titleScreen();
   else if (screen === "explorer") stage.innerHTML = explorerScreen();
   else if (screen === "sidekick") stage.innerHTML = sidekickScreen();
@@ -338,6 +342,7 @@ function modalHTML() {
           <button class="btn btn-teal" data-act="title">Title</button>
           <button class="btn btn-ghost" style="color:#2c2416;border-color:#2c2416" data-act="parents">Parents</button>
         </div>
+        <p class="build-tag" id="build-tag">${BUILD_LABEL}</p>
       </div></div>`;
   }
   if (modal.type === "ledger") {
@@ -506,31 +511,29 @@ let els = null, rafId = 0, lastT = 0, clock = 0;
 const keys = new Set();
 const brave = () => save.ageBand === "brave";
 
-function depth(y) { return 0.5 + 0.5 * clamp((y - WORLD.yMin) / (WORLD.yMax - WORLD.yMin), 0, 1); }
+function depth(y) { return WORLD.dMin + (WORLD.dMax - WORLD.dMin) * clamp((y - WORLD.yMin) / (WORLD.yMax - WORLD.yMin), 0, 1); }
 function rigFor(id, fallback) {
   if (RIGS[id]) return { ...RIGS[id], id, fallback: false };
   return { ...RIGS[fallback], id: fallback, fallback: true };
 }
+function segDist(x, y, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], t = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy), 0, 1);
+  return hyp(x - (a[0] + dx * t), y - (a[1] + dy * t));
+}
 function buildGrid() {
   const { gw, gh } = WORLD;
   const g = new Uint8Array(gw * gh);
-  const st = WORLD.streamTop;
+  const deck = WORLD.bridge.deck, half = WORLD.bridge.half + 8;
   for (let r = 0; r < gh; r++) {
     const row = WORLD.water[r];
     for (let c = 0; c < gw; c++) {
       const x = (c + 0.5) * CELL, y = (r + 0.5) * CELL;
-      let b = row.charCodeAt(c) === 49;
+      let b = row.charCodeAt(c) === 49;                       // painted riverbed (water + pebbles)
+      if (b && segDist(x, y, deck[0], deck[1]) <= half) b = false;  // the bridge deck, between the ropes
       if (y < WORLD.yMin || y > WORLD.yMax || x < 40 || x > WORLD.W - 40) b = true;
-      if (x > st.x0 && x < st.x1 && y < st.y1) b = true;
       g[r * gw + c] = b ? 1 : 0;
     }
   }
-  // stream banks: one extra cell of water each side
-  const w2 = g.slice();
-  for (let r = 0; r < gh; r++) for (let c = 1; c < gw - 1; c++) {
-    if (WORLD.water[r].charCodeAt(c - 1) === 49 || WORLD.water[r].charCodeAt(c + 1) === 49) w2[r * gw + c] = 1;
-  }
-  g.set(w2);
   for (const p of WORLD.props) {
     const d = depth(p.y), rx = p.rx * d, ry = p.ry * d;
     for (let r = Math.floor((p.y - ry) / CELL); r <= Math.ceil((p.y + ry) / CELL); r++) {
@@ -540,10 +543,6 @@ function buildGrid() {
         if (((x - p.x) / rx) ** 2 + ((y - p.y) / ry) ** 2 <= 1.25) g[r * gw + c] = 1;
       }
     }
-  }
-  const bc = WORLD.bridge.clear;
-  for (let r = Math.floor(bc[2] / CELL); r <= Math.floor(bc[3] / CELL); r++) {
-    for (let c = Math.floor(bc[0] / CELL); c <= Math.floor(bc[1] / CELL); c++) g[r * gw + c] = 0;
   }
   grid = g;
 }
@@ -628,7 +627,7 @@ seedCrumbs();
 
 function sprite(rig, cls, idAttr, label) {
   return `<div class="sprite ${cls}" id="${idAttr}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}
-    style="background-image:url(assets/walk/${rig.file});background-size:${rig.n * 100}% 100%"></div>`;
+    style="background-image:url(assets/walk/${rig.file}?v=${BUILD_ID});background-size:${rig.n * 100}% 100%"></div>`;
 }
 function printsFor(sp) {
   const [sx, sy] = sp.trail;
@@ -640,7 +639,7 @@ function printsFor(sp) {
     const t = i / n, side = i % 2 ? 1 : -1;
     const x = sx + dx * t + px * side * 12, y = sy + dy * t + py * side * 12;
     const d = depth(y);
-    h += `<img class="print" data-spot="${sp.id}" src="assets/world/print-${sp.p}.webp" alt=""
+    h += `<img class="print" draggable="false" data-spot="${sp.id}" src="assets/world/print-${sp.p}.webp?v=${BUILD_ID}" alt=""
       style="left:${x}px;top:${y}px;width:${46 * d}px;transform:translate(-50%,-50%) rotate(${ang}deg) scaleY(.62)">`;
   }
   return h;
@@ -650,17 +649,17 @@ function worldHTML() {
   const k = rigFor(save.sidekick || "pip", "pip");
   const props = WORLD.props.map((p) => {
     const d = depth(p.y);
-    return `<img class="prop" src="assets/world/${p.t}.webp" alt="" style="left:${p.x}px;top:${p.y}px;height:${p.h * d}px;z-index:${Math.round(p.y)};transform:translate(-50%,-${p.t === "olive" || p.t === "palm" ? 96 : 88}%)${p.f ? " scaleX(-1)" : ""}">`;
+    return `<img class="prop" draggable="false" data-t="${p.t}" src="assets/world/${p.t}.webp?v=${BUILD_ID}" alt="" style="left:${p.x}px;top:${p.y}px;height:${p.h * d}px;z-index:${Math.round(p.y)};transform:translate(-50%,-${(p.a * 100).toFixed(1)}%)${p.f ? " scaleX(-1)" : ""}">`;
   }).join("");
-  const b = WORLD.bridge, bd = depth(b.y);
-  const bridge = `<img class="prop bridge" src="assets/world/bridge.webp" alt="" style="left:${b.x}px;top:${b.y}px;height:${b.h * bd}px;z-index:3;transform:translate(-50%,-55%)">`;
+  const b = WORLD.bridge;
+  const bridge = `<img class="prop bridge" draggable="false" src="assets/world/bridge.webp?v=${BUILD_ID}" alt="" style="left:${b.x - b.w / 2}px;top:${b.top}px;width:${b.w}px;height:${b.h}px;z-index:3">`;
   const found = new Set(save.found);
   const spots = WORLD.spots.map((sp) => {
     const kd = kindById(sp.id), d = depth(sp.y);
     const isFound = found.has(sp.id);
     const animal = isFound
       ? `<div class="animal-at ${lastFound === sp.id ? "pop" : ""}" style="left:${sp.x}px;top:${sp.y}px;width:${210 * sp.s * d}px;z-index:${Math.round(sp.y)}">
-           <img src="${fin(sp.id + ".webp")}" alt="${kd.name}"><span class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></div>`
+           <img draggable="false" src="${fin(sp.id + ".webp")}" alt="${kd.name}"><span class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></div>`
       : printsFor(sp);
     const btn = isFound ? "" : `<button class="spot-btn" data-act="spot" data-id="${sp.id}" aria-label="Tracks: walk here to look for an animal"
         style="left:${sp.x}px;top:${sp.y}px;width:${150 * d}px;height:${150 * d}px"></button>`;
@@ -668,14 +667,14 @@ function worldHTML() {
   }).join("");
   return `
     <div class="world2" id="world">
-      <img class="ground" src="assets/world/world.webp" alt="A wide land: a meadow by the ark, an olive grove, a stream with a little bridge, rocky hills and a palm oasis." style="width:${WORLD.W}px;height:${WORLD.H}px">
+      <img class="ground" draggable="false" src="assets/world/world.webp?v=${BUILD_ID}" alt="A wide land: a meadow by the ark, an olive grove, a stream with a little bridge, rocky hills and a palm oasis." style="width:${WORLD.W}px;height:${WORLD.H}px">
       ${bridge}${props}${spots}
       ${sprite(k, "buddy " + (k.kind === "bird" ? "bird" : ""), "buddy")}
       ${sprite(e, "hero", "hero", explorerById(e.id).name + (e.fallback ? " (stand-in art)" : ""))}
     </div>
     <div class="compass hidden" id="compass" aria-hidden="true"><span>➜</span></div>
     <button class="minimap" id="minimap" aria-label="Map: tap to walk there">
-      <img src="assets/world/world-mini.webp" alt="">
+      <img draggable="false" src="assets/world/world-mini.webp?v=${BUILD_ID}" alt="">
       <i class="mm-view" id="mm-view"></i>
       ${WORLD.spots.filter((s) => found.has(s.id)).map((s) => `<i class="mm-found" style="left:${s.x / WORLD.W * 100}%;top:${s.y / WORLD.H * 100}%"></i>`).join("")}
       <i class="mm-hero" id="mm-hero"></i>
@@ -731,21 +730,26 @@ function showTapRing(t) {
 }
 function layoutCam(snap) {
   const { wrap } = els;
-  cam.s = wrap.clientHeight * 1.3 / WORLD.H;
-  const vw = wrap.clientWidth / cam.s, vh = wrap.clientHeight / cam.s;
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  // phones: 1.3x the field height; wide desktop windows zoom in so the world stays several screens wide
+  cam.s = Math.min(Math.max(h * 1.3 / WORLD.H, w * 3.1 / WORLD.W), h * 2.6 / WORLD.H);
+  const vw = w / cam.s, vh = h / cam.s;
   const tx = clamp(hero.x - vw / 2, 0, WORLD.W - vw), ty = clamp(hero.y - vh * 0.62, 0, WORLD.H - vh);
   if (snap || !cam.ready || save.reducedMotion) { cam.x = tx; cam.y = ty; cam.ready = true; }
   else { const k = 1 - Math.pow(0.003, lastDt); cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k; }
 }
 let lastDt = 0.016;
+let loopCount = 0, loopFrame = -1;
 function tick(t) {
   rafId = 0;
+  if (t === loopFrame) loopCount++; else { loopFrame = t; loopCount = 1; }
   if (screen !== "hunt" || !els || !document.body.contains(els.wrap)) return;
   const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t; lastDt = dt; clock += dt;
   if (!modal) step(dt);
   layoutCam(false);
   draw();
-  rafId = requestAnimationFrame(tick);
+  // a find re-renders and may already have restarted the loop; never run two loops at once
+  if (!rafId) rafId = requestAnimationFrame(tick);
 }
 function step(dt) {
   const d = depth(hero.y), speed = 250 * d;
@@ -785,32 +789,46 @@ function step(dt) {
 function stepBuddy(dt) {
   const rig = rigFor(save.sidekick || "pip", "pip");
   const fly = rig.kind === "bird";
-  const dh = depth(hero.y);
-  let need = (fly ? 85 : 115) * dh, tx = crumbs[0].x, ty = crumbs[0].y;
+  const dh = depth(hero.y), db = depth(buddy.y);
+  const followD = (fly ? 85 : 120) * dh, minGap = (fly ? 45 : 75) * dh;
+  // target: a point on the explorer's own path, followD behind her
+  let need = followD, tx = crumbs[0].x, ty = crumbs[0].y;
   for (let i = crumbs.length - 1; i > 0; i--) {
     const a = crumbs[i], b = crumbs[i - 1], seg = hyp(a.x - b.x, a.y - b.y);
     if (need <= seg) { const f = need / seg; tx = a.x + (b.x - a.x) * f; ty = a.y + (b.y - a.y) * f; break; }
     need -= seg;
   }
-  const dx = tx - buddy.x, dy = ty - buddy.y, dd = hyp(dx, dy);
   const gap = hyp(hero.x - buddy.x, hero.y - buddy.y);
-  const minGap = (fly ? 45 : 70) * dh;
-  let moved = 0;
-  if (dd > 3 && gap > minGap) {
-    const sp = Math.min(dd * 4, 290 * depth(buddy.y));
-    const m = Math.min(dd, sp * dt);
-    buddy.x += dx / dd * m; buddy.y += dy / dd * m; moved = m;
-    if (Math.abs(dx) > 1.5) buddy.face = dx > 0 ? 1 : -1;
-  } else if (gap < minGap * 0.8 && !fly) {
-    // never stand on her: step back
-    const ax = buddy.x - hero.x, ay = buddy.y - hero.y, al = hyp(ax, ay) || 1;
-    const nx = buddy.x + ax / al * 60 * dt, ny = buddy.y + ay / al * 60 * dt;
-    if (!blocked(nx, ny)) { buddy.x = nx; buddy.y = ny; moved = 60 * dt; }
+  if (gap < followD * 0.9 && los(buddy.x, buddy.y, hero.x, hero.y)) {
+    // she came back toward us: forget the old trail, so we wait, turn and follow her new way
+    crumbs = [{ x: buddy.x, y: buddy.y }, { x: hero.x, y: hero.y }];
+    tx = buddy.x; ty = buddy.y;
+    if (gap < minGap && !fly) {
+      // too close: step aside behind her, facing the way we walk
+      const ax = buddy.x + (buddy.x - hero.x) / (gap || 1) * (minGap - gap + 4), ay = buddy.y + (buddy.y - hero.y) / (gap || 1) * (minGap - gap + 4);
+      if (!blocked(ax, ay)) { tx = ax; ty = ay; }
+    }
   }
-  buddy.moving = moved > 0.05;
+  const dx = tx - buddy.x, dy = ty - buddy.y, dd = hyp(dx, dy);
+  // start/stop with hysteresis so it never creeps or jitters
+  if (!buddy.going && dd > 14 * db) buddy.going = true;
+  if (buddy.going && dd < 3) buddy.going = false;
+  let moved = 0;
+  buddy.gait = 1;
+  if (buddy.going && dd > 0.5) {
+    const base = 250 * db;
+    buddy.gait = dd > 70 * db ? 1.6 : 1;                 // falls behind -> faster trot, legs keep up
+    const sp = base * buddy.gait * (dd < 20 * db ? 0.7 : 1);
+    const m = Math.min(dd, sp * dt);
+    const vx = dx / dd, vy = dy / dd;
+    buddy.x += vx * m; buddy.y += vy * m; moved = m;
+    buddy.vx = vx;
+    if (Math.abs(vx) > 0.25) buddy.face = vx > 0 ? 1 : -1;  // always faces the way it walks
+  }
+  buddy.moving = moved > 0.02;
   buddy.dist += moved;
   if (fly) {
-    const want = buddy.moving || hero.moving ? 75 * depth(buddy.y) : 0;
+    const want = buddy.moving || hero.moving ? 75 * db : 0;
     buddy.alt += (want - buddy.alt) * (1 - Math.pow(0.02, dt));
     if (!buddy.moving && !hero.moving && buddy.alt < 2 && !save.reducedMotion) {
       buddy.hop += dt;
@@ -819,13 +837,15 @@ function stepBuddy(dt) {
   }
 }
 function frameFor(rig, who) {
+  const walkN = rig.n - 1;
   if (rig.kind === "bird") {
-    if (who.alt > 4) return Math.floor(clock * 14) % (rig.n - 1);
-    return rig.n - 1;
+    if (who.alt > 4) return Math.floor(clock * 14) % walkN;
+    return walkN;
   }
-  if (!who.moving) return rig.n - 1;
-  const stride = (rig.kind === "biped" ? 17 : 13) * depth(who.y);
-  return Math.floor(who.dist / stride) % (rig.n - 1);
+  if (!who.moving) return walkN;
+  // one full cycle = two steps; matched to leg length so feet don't skate
+  const cycle = (rig.kind === "biped" ? 0.8 : 0.62) * rig.hw * depth(who.y);
+  return Math.floor((who.dist / cycle) * walkN) % walkN;
 }
 function placeSprite(el, rig, who, frame, lift = 0) {
   const d = depth(who.y), h = rig.hw * d, w = h * rig.w / rig.h;
@@ -910,8 +930,13 @@ window.addEventListener("blur", () => keys.clear());
 window.addEventListener("resize", () => { if (els && screen === "hunt") layoutCam(true); });
 /* read-only state for the automated regression test (no data leaves the device) */
 window.__bvDebug = {
+  build: BUILD_ID, depth: (y) => depth(y),
+  get live() { return !!els && els.buddy === document.querySelector("#buddy") && els.hero === document.querySelector("#hero"); },
+  get loops() { return loopCount; },
+  placeBuddy: (x, y) => { buddy.x = x; buddy.y = y; buddy.going = false; },
   get hero() { return { ...hero }; }, get buddy() { return { ...buddy }; }, get cam() { return { ...cam }; },
-  blocked: (x, y) => (grid ? blocked(x, y) : null), spots: () => WORLD.spots, world: () => ({ W: WORLD.W, H: WORLD.H }),
+  place: (x, y) => { hero.x = x; hero.y = y; path = []; seedCrumbs(); buddy.x = x - 110; buddy.y = y; buddy.going = false; },
+  blocked: (x, y) => (grid ? blocked(x, y) : null), spots: () => WORLD.spots, world: () => ({ W: WORLD.W, H: WORLD.H, bridge: WORLD.bridge, props: WORLD.props }),
   walkTo: (x, y) => walkTo(x, y)
 };
 
@@ -945,6 +970,18 @@ function bindHold() {
 }
 
 /* ---------- service worker (same-origin only) ---------- */
+/* Old-build guard: if the server has a newer build than this page, reload once to get it.
+   Same-origin file only; nothing is sent anywhere. */
+fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((v) => {
+  if (!v || String(v.build) === BUILD_ID) return;
+  const u = new URL(location.href);
+  if (u.searchParams.get("b") === String(v.build)) return;   // already tried once
+  u.searchParams.set("b", String(v.build));
+  const go = () => location.replace(u.toString());
+  if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+    navigator.serviceWorker.getRegistration().then((reg) => (reg ? reg.update() : null)).catch(() => {}).finally(go);
+  } else go();
+}).catch(() => {});
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
 }

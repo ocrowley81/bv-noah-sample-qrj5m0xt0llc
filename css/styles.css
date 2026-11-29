@@ -789,3 +789,14 @@ img { max-width: 100%; display: block; }
 .reduced .tap-ring, .reduced .animal-at img, .reduced .animal-at .sparkles i, .reduced .world2 .print { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) { .tap-ring, .animal-at img, .animal-at .sparkles i, .world2 .print { animation: none !important; transition: none !important; } }
 
+
+/* --- Round 3: wide hunt on desktop, no accidental selection, build tag --- */
+@media (min-width: 700px) {
+  #stage.wide { width: min(1400px, 96vw); height: min(900px, 96dvh); }
+}
+.world-wrap, .world2, .world2 img, .sprite, .minimap {
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none;
+}
+.world-wrap { -webkit-tap-highlight-color: transparent; }
+.world2 img::selection, .world-wrap ::selection { background: transparent; }
+.build-tag { margin: 12px 0 0; font-size: .72rem; opacity: .6; text-align: center; }

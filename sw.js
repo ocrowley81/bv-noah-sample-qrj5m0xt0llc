@@ -1,14 +1,15 @@
 /* Same-origin cache only. No third-party requests. */
-const CACHE = "bv-noah-sample-v5";
+const CACHE = "bv-noah-sample-v6";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE).then((cache) => cache.addAll([
       "./",
       "./index.html",
-      "./css/styles.css",
-      "./js/app.js",
-      "./js/data.js",
+      "./css/styles.css?v=6",
+      "./js/app.js?v=6",
+      "./js/data.js?v=6",
+      "./js/world-data.js?v=6",
       "./manifest.webmanifest",
       "./favicon.png",
       "./apple-touch-icon.png"
@@ -30,7 +31,7 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
   // network-first so updates show up; cache is the offline fallback
   event.respondWith(
-    fetch(req).then((res) => {
+    fetch(req, { cache: "no-cache" }).then((res) => {   // always revalidate: no stale builds
       if (res.ok) {
         const copy = res.clone();
         caches.open(CACHE).then((cache) => cache.put(req, copy));
