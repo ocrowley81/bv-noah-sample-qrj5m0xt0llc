@@ -6,10 +6,10 @@ self.addEventListener("install", (event) => {
     caches.open(CACHE).then((cache) => cache.addAll([
       "./",
       "./index.html",
-      "./css/styles.css?v=7.1.1",
-      "./js/app.js?v=7.1.1",
-      "./js/data.js?v=7.1.1",
-      "./js/world-data.js?v=7.1.1",
+      "./css/styles.css?v=7.1",
+      "./js/app.js?v=7.1",
+      "./js/data.js?v=7.1",
+      "./js/world-data.js?v=7.1",
       "./manifest.webmanifest",
       "./favicon.png",
       "./apple-touch-icon.png"
