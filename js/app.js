@@ -2,11 +2,11 @@ import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
   TOTAL_KINDS, TOTAL_ANIMALS, HUNT_SPOTS, kindById, explorerById,
   sidekickById, defaultSave, RIGS
-} from "./data.js?v=7";
-import { WORLD } from "./world-data.js?v=7";
+} from "./data.js?v=7.1";
+import { WORLD } from "./world-data.js?v=7.1";
 
-const BUILD_ID = "7";
-const BUILD_LABEL = "Build v7 · Nov 29, 2026";
+const BUILD_ID = "7.1";
+const BUILD_LABEL = "Build v7.1 · Nov 29, 2026";
 
 const stage = document.getElementById("stage");
 const $ = (sel, el = stage) => el.querySelector(sel);

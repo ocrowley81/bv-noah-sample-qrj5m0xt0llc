@@ -118,7 +118,8 @@ export const defaultSave = () => ({
   arrivalDone: false
 });
 
-/* Cutout-rig sprite sheets (assets/walk/<id>.webp): n frames in a row, the last is idle.
+/* Cutout-rig sprite sheets (assets/walk/<id>.webp), Build v7: rows = side / front / back views,
+   cols = 12 walk (or flap) frames + 5 idle sway poses (col walkN+2 = neutral). Made by art/tools/rig4.py.
    ax/ay = feet anchor inside a frame; hw = height in world px at the front of the field.
    If an explorer has no rig yet, the game falls back to Juni and says so. */
 export const RIGS = {
@@ -380,10 +381,10 @@ export const RIGS = {
   "rows": 3,
   "walkN": 12,
   "idleN": 5,
-  "w": 422,
-  "h": 328,
+  "w": 268,
+  "h": 208,
   "ax": 0.5,
-  "ay": 0.959,
+  "ay": 0.9624,
   "kind": "bird",
   "hw": 78,
   "views": [
@@ -398,8 +399,8 @@ export const RIGS = {
   "rows": 3,
   "walkN": 12,
   "idleN": 5,
-  "w": 390,
-  "h": 308,
+  "w": 248,
+  "h": 196,
   "ax": 0.5,
   "ay": 0.9576,
   "kind": "bird",
