@@ -117,7 +117,7 @@ function explorerScreen() {
     <section class="screen">
       ${topbar("Choose your explorer", "title")}
       <p class="hint-line">Pick one explorer. Juni will still be your guide.</p>
-      <div class="select-wrap" style="--bg:url('assets/art/ui_bg_explorer.jpg')">
+      <div class="select-wrap explorers">
         <div class="grid-explorers">${cards}</div>
       </div>
       <div class="btn-row">
@@ -137,7 +137,7 @@ function sidekickScreen() {
     <section class="screen">
       ${topbar("Choose your sidekick", "explorer")}
       <p class="hint-line">Pick one friend to walk with you.</p>
-      <div class="select-wrap" style="--bg:url('assets/art/ui_bg_sidekick.jpg')">
+      <div class="select-wrap sidekicks">
         <div class="grid-sidekicks">${cards}</div>
       </div>
       <div class="btn-row">

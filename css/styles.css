@@ -258,9 +258,17 @@ img { max-width: 100%; display: block; }
   overflow: auto;
   -webkit-overflow-scrolling: touch;
   padding: 14px 14px 8px;
+  background-color: #f7f0e1;
+}
+.select-wrap.explorers {
   background:
     linear-gradient(180deg, rgba(247,240,225,.92), rgba(247,240,225,.92)),
-    var(--bg, #f7f0e1) center / cover no-repeat;
+    url("../assets/art/ui_bg_explorer.jpg") center / cover no-repeat;
+}
+.select-wrap.sidekicks {
+  background:
+    linear-gradient(180deg, rgba(247,240,225,.92), rgba(247,240,225,.92)),
+    url("../assets/art/ui_bg_sidekick.jpg") center / cover no-repeat;
 }
 .grid-explorers {
   display: grid;
