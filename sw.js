@@ -1,15 +1,15 @@
 /* Same-origin cache only. No third-party requests. */
-const CACHE = "bv-noah-sample-v6";
+const CACHE = "bv-noah-sample-v7";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE).then((cache) => cache.addAll([
       "./",
       "./index.html",
-      "./css/styles.css?v=6",
-      "./js/app.js?v=6",
-      "./js/data.js?v=6",
-      "./js/world-data.js?v=6",
+      "./css/styles.css?v=7",
+      "./js/app.js?v=7",
+      "./js/data.js?v=7",
+      "./js/world-data.js?v=7",
       "./manifest.webmanifest",
       "./favicon.png",
       "./apple-touch-icon.png"

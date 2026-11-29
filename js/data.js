@@ -124,162 +124,290 @@ export const defaultSave = () => ({
 export const RIGS = {
  "juni": {
   "file": "juni.webp",
-  "n": 13,
+  "cols": 17,
+  "rows": 3,
+  "walkN": 12,
+  "idleN": 5,
   "w": 206,
-  "h": 440,
-  "ax": 0.464,
-  "ay": 1.0,
+  "h": 413,
+  "ax": 0.5,
+  "ay": 0.9926,
   "kind": "biped",
-  "hw": 235
+  "hw": 235,
+  "views": [
+   "side",
+   "front",
+   "back"
+  ]
  },
  "ezra": {
   "file": "ezra.webp",
-  "n": 13,
-  "w": 231,
-  "h": 440,
-  "ax": 0.497,
-  "ay": 1.0,
+  "cols": 17,
+  "rows": 3,
+  "walkN": 12,
+  "idleN": 5,
+  "w": 218,
+  "h": 413,
+  "ax": 0.5,
+  "ay": 0.9925,
   "kind": "biped",
-  "hw": 235
+  "hw": 235,
+  "views": [
+   "side",
+   "front",
+   "back"
+  ]
  },
  "eden": {
   "file": "eden.webp",
-  "n": 13,
+  "cols": 17,
+  "rows": 3,
+  "walkN": 12,
+  "idleN": 5,
   "w": 211,
-  "h": 440,
-  "ax": 0.471,
-  "ay": 1.0,
+  "h": 412,
+  "ax": 0.5,
+  "ay": 0.995,
   "kind": "biped",
-  "hw": 235
+  "hw": 235,
+  "views": [
+   "side",
+   "front",
+   "back"
+  ]
  },
  "caleb": {
   "file": "caleb.webp",
-  "n": 13,
-  "w": 224,
-  "h": 440,
-  "ax": 0.468,
-  "ay": 1.0,
+  "cols": 17,
+  "rows": 3,
+  "walkN": 12,
+  "idleN": 5,
+  "w": 225,
+  "h": 413,
+  "ax": 0.5,
+  "ay": 0.992,
   "kind": "biped",
-  "hw": 235
+  "hw": 235,
+  "views": [
+   "side",
+   "front",
+   "back"
+  ]
  },
  "clara": {
   "file": "clara.webp",
-  "n": 13,
-  "w": 205,
-  "h": 440,
-  "ax": 0.443,
-  "ay": 1.0,
+  "cols": 17,
+  "rows": 3,
+  "walkN": 12,
+  "idleN": 5,
+  "w": 214,
+  "h": 413,
+  "ax": 0.5,
+  "ay": 0.9926,
   "kind": "biped",
-  "hw": 235
+  "hw": 235,
+  "views": [
+   "side",
+   "front",
+   "back"
+  ]
  },
  "micah": {
   "file": "micah.webp",
-  "n": 13,
-  "w": 218,
-  "h": 440,
-  "ax": 0.459,
-  "ay": 1.0,
+  "cols": 17,
+  "rows": 3,
+  "walkN": 12,
+  "idleN": 5,
+  "w": 220,
+  "h": 413,
+  "ax": 0.5,
+  "ay": 0.9921,
   "kind": "biped",
-  "hw": 235
+  "hw": 235,
+  "views": [
+   "side",
+   "front",
+   "back"
+  ]
  },
  "mia": {
   "file": "mia.webp",
-  "n": 13,
+  "cols": 17,
+  "rows": 3,
+  "walkN": 12,
+  "idleN": 5,
   "w": 220,
-  "h": 440,
-  "ax": 0.468,
-  "ay": 1.0,
+  "h": 413,
+  "ax": 0.5,
+  "ay": 0.9927,
   "kind": "biped",
-  "hw": 235
+  "hw": 235,
+  "views": [
+   "side",
+   "front",
+   "back"
+  ]
  },
  "asher": {
   "file": "asher.webp",
-  "n": 13,
-  "w": 224,
-  "h": 440,
-  "ax": 0.467,
-  "ay": 1.0,
+  "cols": 17,
+  "rows": 3,
+  "walkN": 12,
+  "idleN": 5,
+  "w": 225,
+  "h": 413,
+  "ax": 0.5,
+  "ay": 0.992,
   "kind": "biped",
-  "hw": 235
+  "hw": 235,
+  "views": [
+   "side",
+   "front",
+   "back"
+  ]
  },
  "abigail": {
   "file": "abigail.webp",
-  "n": 13,
-  "w": 218,
-  "h": 440,
-  "ax": 0.461,
-  "ay": 1.0,
+  "cols": 17,
+  "rows": 3,
+  "walkN": 12,
+  "idleN": 5,
+  "w": 220,
+  "h": 413,
+  "ax": 0.5,
+  "ay": 0.9923,
   "kind": "biped",
-  "hw": 235
- },
- "bo": {
-  "file": "bo.webp",
-  "n": 13,
-  "w": 232,
-  "h": 250,
-  "ax": 0.394,
-  "ay": 0.994,
-  "kind": "quad",
-  "hw": 112
+  "hw": 235,
+  "views": [
+   "side",
+   "front",
+   "back"
+  ]
  },
  "clover": {
   "file": "clover.webp",
-  "n": 13,
-  "w": 199,
-  "h": 300,
-  "ax": 0.448,
-  "ay": 0.984,
+  "cols": 17,
+  "rows": 3,
+  "walkN": 12,
+  "idleN": 5,
+  "w": 224,
+  "h": 308,
+  "ax": 0.5,
+  "ay": 0.9827,
   "kind": "quad",
-  "hw": 125
+  "hw": 125,
+  "views": [
+   "side",
+   "front",
+   "back"
+  ]
  },
  "olive": {
   "file": "olive.webp",
-  "n": 13,
-  "w": 233,
-  "h": 300,
-  "ax": 0.505,
-  "ay": 0.998,
+  "cols": 17,
+  "rows": 3,
+  "walkN": 12,
+  "idleN": 5,
+  "w": 234,
+  "h": 307,
+  "ax": 0.5,
+  "ay": 0.9938,
   "kind": "quad",
-  "hw": 140
+  "hw": 140,
+  "views": [
+   "side",
+   "front",
+   "back"
+  ]
  },
  "jasper": {
   "file": "jasper.webp",
-  "n": 13,
-  "w": 241,
-  "h": 330,
-  "ax": 0.453,
-  "ay": 0.997,
+  "cols": 17,
+  "rows": 3,
+  "walkN": 12,
+  "idleN": 5,
+  "w": 269,
+  "h": 337,
+  "ax": 0.5,
+  "ay": 0.9942,
   "kind": "quad",
-  "hw": 165
+  "hw": 165,
+  "views": [
+   "side",
+   "front",
+   "back"
+  ]
  },
  "ari": {
   "file": "ari.webp",
-  "n": 13,
-  "w": 265,
-  "h": 300,
-  "ax": 0.47,
-  "ay": 0.996,
+  "cols": 17,
+  "rows": 3,
+  "walkN": 12,
+  "idleN": 5,
+  "w": 288,
+  "h": 307,
+  "ax": 0.5,
+  "ay": 0.9937,
   "kind": "quad",
-  "hw": 120
+  "hw": 120,
+  "views": [
+   "side",
+   "front",
+   "back"
+  ]
+ },
+ "bo": {
+  "file": "bo.webp",
+  "cols": 17,
+  "rows": 3,
+  "walkN": 12,
+  "idleN": 5,
+  "w": 284,
+  "h": 267,
+  "ax": 0.5,
+  "ay": 0.991,
+  "kind": "quad",
+  "hw": 118,
+  "views": [
+   "side",
+   "front",
+   "back"
+  ]
  },
  "pip": {
   "file": "pip.webp",
-  "n": 7,
-  "w": 212,
-  "h": 220,
-  "ax": 0.354,
-  "ay": 0.995,
+  "cols": 17,
+  "rows": 3,
+  "walkN": 12,
+  "idleN": 5,
+  "w": 422,
+  "h": 328,
+  "ax": 0.5,
+  "ay": 0.959,
   "kind": "bird",
-  "hw": 78
+  "hw": 78,
+  "views": [
+   "side",
+   "front",
+   "back"
+  ]
  },
  "penny": {
   "file": "penny.webp",
-  "n": 7,
-  "w": 198,
-  "h": 220,
-  "ax": 0.423,
-  "ay": 0.995,
+  "cols": 17,
+  "rows": 3,
+  "walkN": 12,
+  "idleN": 5,
+  "w": 390,
+  "h": 308,
+  "ax": 0.5,
+  "ay": 0.9576,
   "kind": "bird",
-  "hw": 72
+  "hw": 72,
+  "views": [
+   "side",
+   "front",
+   "back"
+  ]
  }
 };

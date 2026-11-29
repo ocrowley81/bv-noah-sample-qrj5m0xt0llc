@@ -2,11 +2,11 @@ import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
   TOTAL_KINDS, TOTAL_ANIMALS, HUNT_SPOTS, kindById, explorerById,
   sidekickById, defaultSave, RIGS
-} from "./data.js?v=6";
-import { WORLD } from "./world-data.js?v=6";
+} from "./data.js?v=7";
+import { WORLD } from "./world-data.js?v=7";
 
-const BUILD_ID = "6";
-const BUILD_LABEL = "Build v6 · Nov 28, 2026";
+const BUILD_ID = "7";
+const BUILD_LABEL = "Build v7 · Nov 29, 2026";
 
 const stage = document.getElementById("stage");
 const $ = (sel, el = stage) => el.querySelector(sel);
@@ -500,8 +500,11 @@ const CELL = WORLD.cell;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const hyp = Math.hypot;
 let grid = null;
-const hero = { x: WORLD.start.x, y: WORLD.start.y, face: 1, dist: 0, moving: false };
-const buddy = { x: WORLD.start.x - 110, y: WORLD.start.y - 10, face: 1, dist: 0, moving: false, alt: 0, hop: 0 };
+const hero = { x: WORLD.start.x, y: WORLD.start.y, face: 1, dist: 0, moving: false, ...newPose() };
+const buddy = { x: WORLD.start.x - 110, y: WORLD.start.y - 10, face: 1, dist: 0, moving: false, alt: 0, hop: 0, ...newPose() };
+/* pose: which view (side / front = walking down the screen / back = walking up), plus a damped spring that
+   lets hair, hems, ears and tails swing on after the body stops, then settle. */
+function newPose() { return { view: "side", svx: 0, svy: 0, hold: 0, sw: 0, swv: 0, was: false, idleT: 0, col: 0, row: 0, switches: 0 }; }
 let crumbs = [];
 let path = [];
 let pendingFind = null;
@@ -618,7 +621,7 @@ function seedCrumbs() {
   for (let i = 12; i >= 0; i--) crumbs.push({ x: hero.x - i * 10, y: hero.y });
 }
 function resetWorld() {
-  hero.x = WORLD.start.x; hero.y = WORLD.start.y; hero.face = 1; hero.dist = 0;
+  hero.x = WORLD.start.x; hero.y = WORLD.start.y; hero.face = 1; hero.dist = 0; Object.assign(hero, newPose()); Object.assign(buddy, newPose());
   buddy.x = hero.x - 110; buddy.y = hero.y; buddy.alt = 0; buddy.face = 1;
   path = []; pendingFind = null; hintSpot = null; cam.ready = false;
   seedCrumbs();
@@ -627,7 +630,7 @@ seedCrumbs();
 
 function sprite(rig, cls, idAttr, label) {
   return `<div class="sprite ${cls}" id="${idAttr}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}
-    style="background-image:url(assets/walk/${rig.file}?v=${BUILD_ID});background-size:${rig.n * 100}% 100%"></div>`;
+    style="background-image:url(assets/walk/${rig.file}?v=${BUILD_ID});background-size:${rig.cols * 100}% ${rig.rows * 100}%"></div>`;
 }
 function printsFor(sp) {
   const [sx, sy] = sp.trail;
@@ -774,6 +777,7 @@ function step(dt) {
   }
   const moved = hyp(hero.x - ox, hero.y - oy);
   hero.moving = moved > 0.01 || path.length > 0;
+  updatePose(hero, (hero.x - ox) / (dt || 0.016), (hero.y - oy) / (dt || 0.016), moved > 0.01, dt);
   hero.dist += moved;
   const lc = crumbs[crumbs.length - 1];
   if (hyp(hero.x - lc.x, hero.y - lc.y) > 5) { crumbs.push({ x: hero.x, y: hero.y }); if (crumbs.length > 500) crumbs.shift(); }
@@ -825,8 +829,10 @@ function stepBuddy(dt) {
     buddy.vx = vx;
     if (Math.abs(vx) > 0.25) buddy.face = vx > 0 ? 1 : -1;  // always faces the way it walks
   }
+  const bvx = buddy.going && dd > 0.5 ? dx / dd : 0, bvy = buddy.going && dd > 0.5 ? dy / dd : 0;
   buddy.moving = moved > 0.02;
   buddy.dist += moved;
+  updatePose(buddy, bvx, bvy, buddy.moving || (fly && buddy.alt > 4 && hero.moving), dt);
   if (fly) {
     const want = buddy.moving || hero.moving ? 75 * db : 0;
     buddy.alt += (want - buddy.alt) * (1 - Math.pow(0.02, dt));
@@ -836,26 +842,64 @@ function stepBuddy(dt) {
     } else buddy.hop = 0;
   }
 }
+const VIEW_ROW = { side: 0, front: 1, back: 2 };
+function updatePose(who, vx, vy, moving, dt) {
+  // smoothed heading -> view, with hysteresis and a minimum hold so it never flickers
+  const k = 1 - Math.exp(-dt / 0.09);
+  who.svx += (vx - who.svx) * k; who.svy += (vy - who.svy) * k;
+  const sp = hyp(who.svx, who.svy);
+  let want = who.view;
+  if (moving && sp > 1e-3) {
+    const ax = Math.abs(who.svx) / sp, ay = Math.abs(who.svy) / sp;
+    if (who.view === "side") { if (ay > 0.8) want = who.svy > 0 ? "front" : "back"; }
+    else if (ax > 0.7) want = "side";
+    else if (ay > 0.8) want = who.svy > 0 ? "front" : "back";
+  }
+  if (want !== who.view) {
+    who.hold += dt;
+    if (who.hold >= 0.18) { who.view = want; who.hold = 0; who.switches++; }
+  } else who.hold = 0;
+  // secondary motion: walking sway is baked into the walk frames; on stopping, the spring starts
+  // from the trailing pose and rings down through the idle sway frames (reduce-motion: settle at once)
+  if (moving) { who.sw = who.view === "side" ? 0.85 : Math.sin(who.dist * 0.02); who.swv = 0; who.idleT = 0; }
+  else if (save.reducedMotion) { who.sw = 0; who.swv = 0; }
+  else {
+    who.idleT += dt;
+    const h = Math.min(dt, 0.033);
+    who.swv += (-38 * who.sw - 4.2 * who.swv) * h; who.sw += who.swv * h;
+    if (Math.abs(who.sw) < 0.02 && Math.abs(who.swv) < 0.05) { who.sw = 0; who.swv = 0; }
+  }
+  who.was = moving;
+}
+function idleCol(rig, who) {
+  const i = Math.max(0, Math.min(rig.idleN - 1, Math.round((Math.max(-1, Math.min(1, who.sw)) + 1) / 2 * (rig.idleN - 1))));
+  return rig.walkN + i;
+}
 function frameFor(rig, who) {
-  const walkN = rig.n - 1;
+  const walkN = rig.walkN;
   if (rig.kind === "bird") {
     if (who.alt > 4) return Math.floor(clock * 14) % walkN;
-    return walkN;
+    return idleCol(rig, who);
   }
-  if (!who.moving) return walkN;
+  if (!who.moving) return idleCol(rig, who);
   // one full cycle = two steps; matched to leg length so feet don't skate
-  const cycle = (rig.kind === "biped" ? 0.8 : 0.62) * rig.hw * depth(who.y);
+  const cycle = (rig.kind === "biped" ? 0.8 : 0.62) * rig.hw * depth(who.y) * (who.view === "side" ? 1 : 0.8);
   return Math.floor((who.dist / cycle) * walkN) % walkN;
 }
 function placeSprite(el, rig, who, frame, lift = 0) {
   const d = depth(who.y), h = rig.hw * d, w = h * rig.w / rig.h;
+  const row = Math.min(rig.rows - 1, VIEW_ROW[who.view] || 0);
+  who.col = frame; who.row = row;
   el.style.width = w + "px"; el.style.height = h + "px";
   el.style.left = (who.x - rig.ax * w) + "px";
   el.style.top = (who.y - rig.ay * h - lift) + "px";
-  el.style.zIndex = String(Math.round(who.y) + (rig.kind === "bird" && lift > 4 ? 400 : 1));
-  el.style.backgroundPosition = `${frame / (rig.n - 1) * 100}% 0`;
-  el.style.transform = `scaleX(${who.face})`;
-  el.style.transformOrigin = `${rig.ax * 100}% 100%`;
+  // a flying bird draws over the explorer only when it is level with or in front of her, not behind her
+  el.style.zIndex = String(Math.round(who.y) + (rig.kind === "bird" && lift > 4 && who !== hero && who.y > hero.y - 30 ? 400 : 1));
+  el.style.backgroundPosition = `${frame / (rig.cols - 1) * 100}% ${rig.rows > 1 ? row / (rig.rows - 1) * 100 : 0}%`;
+  // breathing: a slow, tiny rise and fall while standing still (off with reduce motion)
+  const breathe = !who.moving && !save.reducedMotion && lift < 4 ? 1 + 0.012 * Math.sin(who.idleT * 2 * Math.PI / 3.2) : 1;
+  el.style.transform = `scale(${row === 0 ? who.face : 1}, ${breathe.toFixed(4)})`;
+  el.style.transformOrigin = `${rig.ax * 100}% ${rig.ay * 100}%`;
 }
 function draw() {
   if (!els) return;
@@ -934,6 +978,10 @@ window.__bvDebug = {
   get live() { return !!els && els.buddy === document.querySelector("#buddy") && els.hero === document.querySelector("#hero"); },
   get loops() { return loopCount; },
   placeBuddy: (x, y) => { buddy.x = x; buddy.y = y; buddy.going = false; },
+  get pose() { return { hero: { view: hero.view, row: hero.row, col: hero.col, sw: hero.sw, switches: hero.switches, moving: hero.moving },
+    buddy: { view: buddy.view, row: buddy.row, col: buddy.col, sw: buddy.sw, switches: buddy.switches, moving: buddy.moving } }; },
+  setReduced: (v) => { save.reducedMotion = !!v; },  // test-only, not saved
+  rigs: () => ({ hero: rigFor(save.explorer || "juni", "juni"), buddy: rigFor(save.sidekick || "pip", "pip") }),
   get hero() { return { ...hero }; }, get buddy() { return { ...buddy }; }, get cam() { return { ...cam }; },
   place: (x, y) => { hero.x = x; hero.y = y; path = []; seedCrumbs(); buddy.x = x - 110; buddy.y = y; buddy.going = false; },
   blocked: (x, y) => (grid ? blocked(x, y) : null), spots: () => WORLD.spots, world: () => ({ W: WORLD.W, H: WORLD.H, bridge: WORLD.bridge, props: WORLD.props }),
