@@ -412,20 +412,19 @@ img { max-width: 100%; display: block; }
 .world-wrap {
   flex: 1;
   min-height: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-  cursor: grab;
+  overflow: hidden;           /* the camera follows the explorer; no drag-to-pan */
+  cursor: pointer;
+  touch-action: manipulation;
   position: relative;
   background: #e9b86a;
 }
-.world-wrap.dragging { cursor: grabbing; }
 .world {
   position: absolute;
   left: 0; top: 0; bottom: 0;
   height: 100%;
   aspect-ratio: 16 / 9;
   min-width: 100%;
+  z-index: 0;               /* own stacking layer so depth-sorted sprites never cover modals */
 }
 .world img.field {
   width: 100%;
@@ -694,9 +693,10 @@ img { max-width: 100%; display: block; }
 
 .pan-hint {
   position: absolute;
-  right: 10px;
-  top: 50%;
-  transform: translateY(-50%);
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  white-space: nowrap;
   z-index: 3;
   background: rgba(44,36,22,.65);
   color: #fff;
@@ -724,3 +724,51 @@ img { max-width: 100%; display: block; }
   padding: 40px 20px calc(var(--safe-b) + 10px);
   background: linear-gradient(to top, rgba(16,12,8,.85), rgba(16,12,8,0));
 }
+
+/* --- Walking explorer --- */
+.spot.found { pointer-events: none; } /* found animals never block a tap-to-walk */
+.walker {
+  position: absolute;
+  transform: translate(-50%, -100%) scale(var(--d, 1));
+  transform-origin: 50% 100%;
+  pointer-events: none;
+  will-change: left, top;
+}
+.walker .flip { transform-origin: 50% 100%; }
+.walker img { display: block; height: 100%; width: auto; user-select: none; -webkit-user-drag: none; filter: drop-shadow(0 6px 5px rgba(40,24,8,.35)); }
+.hero { height: 36%; }
+.hero .flip, .buddy .flip { height: 100%; }
+.buddy { height: 17%; }
+.buddy.fly { height: 14%; }
+.hero .shadow {
+  position: absolute; left: 50%; bottom: -3%; width: 70%; height: 7%;
+  transform: translateX(-50%);
+  background: radial-gradient(ellipse, rgba(40,24,8,.38), transparent 70%);
+}
+.hero.walking img { animation: step .4s ease-in-out infinite; }
+.buddy.walking img { animation: step .34s ease-in-out infinite; }
+.buddy.fly img { animation: hover 1.6s ease-in-out infinite; }
+.buddy.fly.walking img { animation: hover .5s ease-in-out infinite; }
+@keyframes step {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25%      { transform: translateY(-4%) rotate(-2deg); }
+  50%      { transform: translateY(0) rotate(0deg); }
+  75%      { transform: translateY(-4%) rotate(2deg); }
+}
+@keyframes hover {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-8%); }
+}
+.tap-ring {
+  position: absolute; width: 54px; height: 22px; margin: -11px 0 0 -27px;
+  border: 3px solid #fff6c2; border-radius: 50%;
+  box-shadow: 0 0 10px #ffd24a; pointer-events: none; z-index: 2;
+  animation: ring .7s ease-out forwards;
+}
+@keyframes ring { from { opacity: 1; transform: scale(.4); } to { opacity: 0; transform: scale(1.4); } }
+.art-note {
+  position: absolute; left: 8px; bottom: 8px; z-index: 200;
+  background: rgba(44,36,22,.8); color: #fff; font-size: .75rem; padding: 4px 8px; border-radius: 8px;
+}
+.reduced .walker img, .reduced .tap-ring { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .walker img, .tap-ring { animation: none !important; } }

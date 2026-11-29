@@ -1,5 +1,5 @@
 /* Same-origin cache only. No third-party requests. */
-const CACHE = "bv-noah-sample-v3";
+const CACHE = "bv-noah-sample-v4";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

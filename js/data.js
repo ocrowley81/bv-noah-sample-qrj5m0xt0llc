@@ -117,3 +117,24 @@ export const defaultSave = () => ({
   reducedMotion: false,
   arrivalDone: false
 });
+
+/* Full-body walking art. Two-frame sheets have a/b frames; others bob.
+   If an explorer has no walking art yet, the game falls back to Juni and says so. */
+export const WALK_ART = {
+  juni: { frames: ["juni-a.webp", "juni-b.webp"] },
+  ezra: { frames: ["ezra.webp"] },
+  eden: { frames: ["eden.webp"] },
+  caleb: { frames: ["caleb.webp"] },
+  clara: { frames: ["clara.webp"] },
+  micah: { frames: ["micah.webp"] },
+  mia: { frames: ["mia.webp"] },
+  asher: { frames: ["asher.webp"] },
+  abigail: { frames: ["abigail.webp"] },
+  pip: { frames: ["pip-a.webp", "pip-b.webp"], fly: true },
+  clover: { frames: ["clover-a.webp", "clover-b.webp"] },
+  olive: { frames: ["olive.webp"] },
+  penny: { frames: ["penny.webp"], fly: true },
+  jasper: { frames: ["jasper.webp"] },
+  ari: { frames: ["ari.webp"] },
+  bo: { frames: ["bo.webp"] }
+};

@@ -1,7 +1,7 @@
 import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
   TOTAL_KINDS, TOTAL_ANIMALS, HUNT_SPOTS, kindById, explorerById,
-  sidekickById, defaultSave
+  sidekickById, defaultSave, WALK_ART
 } from "./data.js";
 
 const stage = document.getElementById("stage");
@@ -233,7 +233,7 @@ function huntScreen() {
     const found = save.found.includes(s.id);
     const justFound = lastFound === s.id;
     return `
-      <button class="spot ${found ? "found" : ""} ${justFound ? "pop" : ""}" style="left:${s.x}%;top:${s.y}%;--s:${s.s}"
+      <button class="spot ${found ? "found" : ""} ${justFound ? "pop" : ""}" style="left:${s.x}%;top:${s.y}%;--s:${s.s};z-index:${Math.round(s.y)}"
         data-act="spot" data-id="${s.id}"
         aria-label="${found ? k.name + " found" : "Tracks: look for an animal"}">
         ${found
@@ -245,7 +245,7 @@ function huntScreen() {
   if (!caption) {
     caption = done
       ? "You found all eight kinds in this hunt. Stamp your passport when you are ready."
-      : `Slide the land, then tap the tracks. ${side.name} can help you look.`;
+      : `Walk to the glowing tracks. Tap where you want to go. ${side.name} can help you look.`;
   }
   return `
     <section class="screen hunt">
@@ -264,8 +264,9 @@ function huntScreen() {
         <div class="world" id="world">
           <img class="field" src="${fin("hunt-field.webp")}" alt="A golden meadow with olive trees and the ark being built in the distance.">
           ${spots}
+          ${walkersHTML()}
         </div>
-        ${!done ? `<div class="pan-hint">Slide →</div>` : ""}
+        ${!done ? `<div class="pan-hint" id="pan-hint">${matchMedia("(hover: hover)").matches ? "Click to walk · arrow keys" : "Tap to walk"}</div>` : ""}
       </div>
       <div class="caption" ${save.captions ? "" : "hidden"}>
         <p>${caption}</p>
@@ -408,7 +409,7 @@ function modalHTML() {
 
 function bind() {
   stage.onclick = onClick;
-  if (screen === "hunt") bindHuntPan();
+  if (screen === "hunt") bindWalk();
   if (screen === "gate") bindHold();
   stage.querySelectorAll("[data-set]").forEach((el) => {
     el.addEventListener("change", () => {
@@ -456,8 +457,9 @@ function onClick(ev) {
     save.arrivalDone = true;
     persist();
     setCaption("");
+    resetWalkers();
     go("hunt");
-  } else if (act === "spot") findSpot(btn.getAttribute("data-id"));
+  } else if (act === "spot") walkToSpot(btn.getAttribute("data-id"));
   else if (act === "hint") hint();
   else if (act === "ledger") { modal = { type: "ledger" }; render(); }
   else if (act === "pause") { modal = { type: "pause" }; render(); }
@@ -511,39 +513,187 @@ function hint() {
   const spot = stage.querySelector(`.spot[data-id="${next.id}"]`);
   if (spot) {
     spot.classList.add("hint");
-    spot.scrollIntoView({ behavior: save.reducedMotion ? "auto" : "smooth", inline: "center", block: "center" });
+    lookAt = { x: next.x, until: performance.now() + 1800 };
+    kick();
   }
 }
 
-function bindHuntPan() {
-  const wrap = $("#world-wrap");
-  if (!wrap) return;
-  let down = false, startX = 0, startLeft = 0, moved = false;
-  wrap.addEventListener("pointerdown", (e) => {
-    if (e.target.closest(".spot")) return;
-    down = true;
-    moved = false;
-    startX = e.clientX;
-    startLeft = wrap.scrollLeft;
-    wrap.classList.add("dragging");
-    wrap.setPointerCapture(e.pointerId);
-  });
-  wrap.addEventListener("pointermove", (e) => {
-    if (!down) return;
-    const dx = e.clientX - startX;
-    if (Math.abs(dx) > 4) moved = true;
-    wrap.scrollLeft = startLeft - dx;
-  });
-  const end = () => {
-    down = false;
-    wrap.classList.remove("dragging");
-  };
-  wrap.addEventListener("pointerup", end);
-  wrap.addEventListener("pointercancel", end);
-  wrap.addEventListener("click", (e) => {
-    if (moved && e.target.closest(".spot")) e.stopPropagation();
-  }, true);
+/* ---------- walking explorer ---------- */
+const Y_MIN = 64, Y_MAX = 95;          // walkable ground band, % of field height
+const hero = { x: 8, y: 86, face: 1 }; // % of field
+const buddy = { x: 2, y: 80 };
+let walkTarget = null;                 // { x, y } in %
+let pendingFind = null;                // spot id to open on arrival
+let lookAt = null;                     // hint: camera looks at a spot briefly
+let walking = false, stepT = 0, frameI = 0, rafId = 0, lastT = 0;
+const keys = new Set();
+function resetWalkers() { hero.x = 8; hero.y = 86; hero.face = 1; buddy.x = 2; buddy.y = 80; walkTarget = null; pendingFind = null; lookAt = null; }
+
+function walkArt(id, fallbackId) {
+  const a = WALK_ART[id];
+  if (a) return { ...a, id, fallback: false };
+  return { ...WALK_ART[fallbackId], id: fallbackId, fallback: true };
 }
+function walkersHTML() {
+  const e = walkArt(save.explorer || "juni", "juni");
+  const k = walkArt(save.sidekick || "pip", "pip");
+  return `
+    <div class="walker buddy ${k.fly ? "fly" : ""}" id="buddy" aria-hidden="true">
+      <div class="flip"><img src="assets/walk/${k.frames[0]}" alt="" draggable="false"></div>
+    </div>
+    <div class="walker hero" id="hero" role="img" aria-label="${explorerById(e.id).name}${e.fallback ? " (stand-in art)" : ""}">
+      <div class="shadow"></div>
+      <div class="flip"><img src="assets/walk/${e.frames[0]}" alt="" draggable="false"></div>
+    </div>
+    ${e.fallback ? `<div class="art-note">Walking art for ${(EXPLORERS.find((x) => x.id === save.explorer) || { name: "this explorer" }).name} is coming. Juni walks for now.</div>` : ""}`;
+}
+function spotAnchor(s) { return { x: s.x, y: s.y - 2 }; }
+function walkToSpot(id) {
+  if (modal) return;
+  const s = HUNT_SPOTS.find((h) => h.id === id);
+  if (!s) return;
+  if (save.found.includes(id)) { findSpot(id); return; }
+  const a = spotAnchor(s);
+  walkTarget = { x: a.x, y: Math.min(Y_MAX, Math.max(Y_MIN, a.y + 3)) };
+  pendingFind = id;
+  if (save.reducedMotion) { hero.x = walkTarget.x; hero.y = walkTarget.y; }
+  kick();
+}
+function bindWalk() {
+  const wrap = $("#world-wrap");
+  const world = $("#world");
+  if (!wrap || !world) return;
+  wrap.addEventListener("click", (e) => {
+    if (modal || e.target.closest(".spot")) return;
+    const r = world.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * 100;
+    const y = ((e.clientY - r.top) / r.height) * 100;
+    walkTarget = { x: clamp(x, 2, 98), y: clamp(y, Y_MIN, Y_MAX) };
+    pendingFind = null;
+    showTapRing(walkTarget);
+    kick();
+  });
+  placeWalkers(true);
+  kick();
+}
+function showTapRing(t) {
+  const world = $("#world");
+  if (!world || save.reducedMotion) return;
+  const ring = document.createElement("i");
+  ring.className = "tap-ring";
+  ring.style.left = t.x + "%"; ring.style.top = t.y + "%";
+  world.appendChild(ring);
+  setTimeout(() => ring.remove(), 700);
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function kick() {
+  if (!rafId) { lastT = performance.now(); rafId = requestAnimationFrame(tick); }
+}
+function tick(t) {
+  rafId = 0;
+  if (screen !== "hunt") return;
+  const world = $("#world"), wrap = $("#world-wrap");
+  if (!world || !wrap) return;
+  const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+  const W = world.clientWidth, H = world.clientHeight;
+  const speed = 230; // px per second on the field
+  let vx = 0, vy = 0;
+  if (!modal) {
+    if (keys.has("left")) vx -= 1;
+    if (keys.has("right")) vx += 1;
+    if (keys.has("up")) vy -= 1;
+    if (keys.has("down")) vy += 1;
+    if (vx || vy) { walkTarget = null; pendingFind = null; }
+    else if (walkTarget) {
+      const dx = (walkTarget.x - hero.x) * W / 100, dy = (walkTarget.y - hero.y) * H / 100;
+      const d = Math.hypot(dx, dy);
+      if (d < 4) { walkTarget = null; }
+      else { vx = dx / d; vy = dy / d; }
+    }
+  }
+  const mag = Math.hypot(vx, vy);
+  walking = mag > 0;
+  if (walking) {
+    const sp = pendingFind ? speed * 1.5 : speed;
+    hero.x = clamp(hero.x + (vx / mag) * sp * dt / W * 100, 2, 98);
+    hero.y = clamp(hero.y + (vy / mag) * sp * 0.75 * dt / H * 100, Y_MIN, Y_MAX);
+    if (Math.abs(vx) > 0.15) hero.face = vx > 0 ? 1 : -1;
+    stepT += dt;
+    if (stepT > 0.2) { stepT = 0; frameI ^= 1; }
+  }
+  // sidekick trails behind, birds fly a little higher
+  const k = WALK_ART[save.sidekick] || WALK_ART.pip;
+  const bx = hero.x - hero.face * (95 / W * 100);
+  const by = hero.y - (k.fly ? 16 : 2);
+  const ease = save.reducedMotion ? 1 : 1 - Math.pow(0.02, dt);
+  buddy.x += (bx - buddy.x) * ease;
+  buddy.y += (clamp(by, 40, Y_MAX) - buddy.y) * ease;
+  // found when the explorer walks near unfound tracks
+  if (!modal) {
+    for (const s of HUNT_SPOTS) {
+      if (save.found.includes(s.id)) continue;
+      const a = spotAnchor(s);
+      const dx = (a.x - hero.x) * W / 100, dy = (a.y - hero.y) * H / 100;
+      if ((dx * dx) / (70 * 70) + (dy * dy) / (60 * 60) < 1 || (pendingFind === s.id && !walkTarget)) {
+        walkTarget = null; pendingFind = null; keys.clear();
+        findSpot(s.id);
+        return;
+      }
+    }
+    if (pendingFind && !walkTarget) { const id = pendingFind; pendingFind = null; findSpot(id); return; }
+  }
+  placeWalkers(false);
+  // camera follows the explorer (or looks at a hinted spot briefly)
+  let focus = hero.x;
+  if (lookAt) { if (t < lookAt.until && !walking) focus = lookAt.x; else lookAt = null; }
+  const want = clamp(focus / 100 * W - wrap.clientWidth / 2, 0, W - wrap.clientWidth);
+  const camEase = save.reducedMotion ? 1 : 1 - Math.pow(0.004, dt);
+  wrap.scrollLeft += (want - wrap.scrollLeft) * camEase;
+  if (walking || lookAt || Math.abs(want - wrap.scrollLeft) > 1 || Math.abs(bx - buddy.x) > 0.2 || Math.abs(by - buddy.y) > 0.2) {
+    rafId = requestAnimationFrame(tick);
+  }
+}
+function placeWalkers(snap) {
+  const h = $("#hero"), b = $("#buddy");
+  if (!h || !b) return;
+  const world = $("#world"), wrap = $("#world-wrap");
+  if (snap && world && wrap) {
+    const W = world.clientWidth;
+    wrap.scrollLeft = clamp(hero.x / 100 * W - wrap.clientWidth / 2, 0, W - wrap.clientWidth);
+  }
+  const depth = (y) => 0.82 + (clamp(y, Y_MIN, Y_MAX) - Y_MIN) / (Y_MAX - Y_MIN) * 0.22;
+  h.style.left = hero.x + "%"; h.style.top = hero.y + "%";
+  h.style.setProperty("--d", depth(hero.y).toFixed(3));
+  h.style.zIndex = String(Math.round(hero.y) + 1);
+  b.style.left = buddy.x + "%"; b.style.top = buddy.y + "%";
+  b.style.setProperty("--d", depth(buddy.y + (b.classList.contains("fly") ? 16 : 0)).toFixed(3));
+  b.style.zIndex = String(Math.round(buddy.y + (b.classList.contains("fly") ? 30 : 0)));
+  h.classList.toggle("walking", walking && !save.reducedMotion);
+  b.classList.toggle("walking", (walking || Math.abs(buddy.x - (hero.x)) > 3) && !save.reducedMotion);
+  h.querySelector(".flip").style.transform = `scaleX(${hero.face})`;
+  const bf = buddy.x <= hero.x ? 1 : -1;
+  b.querySelector(".flip").style.transform = `scaleX(${bf})`;
+  const e = walkArt(save.explorer || "juni", "juni");
+  const k = walkArt(save.sidekick || "pip", "pip");
+  const fi = (save.reducedMotion || !walking) ? 0 : frameI;
+  const hi = h.querySelector("img"), bi = b.querySelector("img");
+  const hs = "assets/walk/" + e.frames[Math.min(fi, e.frames.length - 1)];
+  const bs = "assets/walk/" + k.frames[k.fly && !save.reducedMotion ? frameI % k.frames.length : Math.min(fi, k.frames.length - 1)];
+  if (!hi.src.endsWith(hs)) hi.src = hs;
+  if (!bi.src.endsWith(bs)) bi.src = bs;
+}
+const KEYMAP = { ArrowLeft: "left", a: "left", A: "left", ArrowRight: "right", d: "right", D: "right",
+  ArrowUp: "up", w: "up", W: "up", ArrowDown: "down", s: "down", S: "down" };
+window.addEventListener("keydown", (e) => {
+  if (screen !== "hunt" || modal) return;
+  const k = KEYMAP[e.key];
+  if (!k) return;
+  e.preventDefault();
+  keys.add(k);
+  kick();
+});
+window.addEventListener("keyup", (e) => { const k = KEYMAP[e.key]; if (k) keys.delete(k); });
+window.addEventListener("blur", () => keys.clear());
 
 function bindHold() {
   const hold = $("#hold");
