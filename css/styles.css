@@ -1097,3 +1097,6 @@ img { max-width: 100%; display: block; }
 .animal-at.stepout .sparkles i { animation: burst 1.1s ease-out .7s both; }
 @keyframes stepout { 0% { transform: translate(var(--fx), var(--fy)) scale(.8); opacity: .2; } 25% { opacity: 1; } 100% { transform: none; } }
 .animal-at.await { opacity: 0; }
+.modal-back.celebrate { place-items: center; padding: 16px; }
+.modal-back.celebrate .modal.done { width: min(520px, 100%); border-radius: 24px; max-height: 96%; }
+@media (max-height: 500px) and (orientation: landscape) { .stamp-btn { width: 150px; height: 150px; } .stamp-btn img { width: 96px; height: 96px; } .modal.done h3 { font-size: 1.3rem; margin: 0; } }
