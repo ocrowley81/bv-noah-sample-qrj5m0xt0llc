@@ -1,5 +1,5 @@
 /* Bible Voyage · Noah sample data
-   Verses: exact KJV, verified 28 Nov 2026 on Bible Gateway (and 27 Nov 2026 in the build plan).
+   Verses: exact KJV, verified 28 Nov 2026 on Bible Gateway (and 27 Nov 2026 in the build plan); v8 adds no new verse text.
    The 24-kind roster is a playable stand-in, not a list named in Genesis. */
 
 export const SAVE_KEY = "bible-voyage-noah-sample";
@@ -49,50 +49,43 @@ export const SIDEKICKS = [
 export const HUNT_ORDER = ["ox", "sheep", "goat", "hart", "dove", "camel", "lion", "raven"];
 
 /**
- * Full 24-kind roster with true boarding counts.
- * Fowls board by sevens (14) per Genesis 7:3, including the raven.
- * Creeping things board two each (Aaron, 27 Nov 2026).
+ * 24-kind play roster (names are for play; Genesis does not list them).
+ * v8: children see only the verse's own words ("by sevens" / "by two", Genesis 7:2-3; creeping things
+ * "two and two", Genesis 7:8-9). The "draft" clean / not clean column and any pair counts wait on the
+ * pastor's ruling and appear only in the grown-ups area.
  */
 export const ROSTER = [
-  { id: "ox", name: "Ox", tag: "Clean beast", board: 14, inHunt: true, mark: "hoof", note: "A strong farm animal." },
-  { id: "sheep", name: "Sheep", tag: "Clean beast", board: 14, inHunt: true, mark: "hoof", note: "Soft and woolly." },
-  { id: "goat", name: "Goat", tag: "Clean beast", board: 14, inHunt: true, mark: "hoof", note: "An ark animal, not a sidekick." },
-  { id: "hart", name: "Hart", tag: "Clean beast", board: 14, inHunt: true, mark: "hoof", note: "A deer." },
-  { id: "dove", name: "Dove", tag: "Clean fowl", board: 14, inHunt: true, mark: "wing", note: "A story bird, not Pip." },
-  { id: "turtledove", name: "Turtledove", tag: "Clean fowl", board: 14, inHunt: false, mark: "wing", note: "Not in this hunt." },
-  { id: "camel", name: "Camel", tag: "Unclean beast", board: 2, inHunt: true, mark: "pad", note: "An ark animal, not Jasper." },
-  { id: "coney", name: "Coney", tag: "Unclean beast", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." },
-  { id: "hare", name: "Hare", tag: "Unclean beast", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." },
-  { id: "swine", name: "Swine", tag: "Unclean beast", board: 2, inHunt: false, mark: "pad", note: "An ark animal, not a character. Not in this hunt." },
-  { id: "lion", name: "Lion", tag: "Unclean beast", board: 2, inHunt: true, mark: "pad", note: "An ark animal, not Ari." },
-  { id: "bear", name: "Bear", tag: "Unclean beast", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." },
-  { id: "horse", name: "Horse", tag: "Unclean beast", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." },
-  { id: "ass", name: "Ass", tag: "Unclean beast", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." },
-  { id: "elephant", name: "Elephant", tag: "Unclean beast", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." },
-  { id: "wolf", name: "Wolf", tag: "Unclean beast", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." },
-  { id: "dog", name: "Dog", tag: "Unclean beast", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." },
-  { id: "eagle", name: "Eagle", tag: "Unclean fowl", board: 14, inHunt: false, mark: "wing", note: "Not in this hunt." },
-  { id: "raven", name: "Raven", tag: "Unclean fowl", board: 14, inHunt: true, mark: "wing", note: "A story bird, not Pip. Fowls board by sevens." },
-  { id: "owl", name: "Owl", tag: "Unclean fowl", board: 14, inHunt: false, mark: "wing", note: "Not in this hunt." },
-  { id: "vulture", name: "Vulture", tag: "Unclean fowl", board: 14, inHunt: false, mark: "wing", note: "Not in this hunt." },
-  { id: "weasel", name: "Weasel", tag: "Creeping", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." },
-  { id: "mouse", name: "Mouse", tag: "Creeping", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." },
-  { id: "tortoise", name: "Tortoise", tag: "Creeping", board: 2, inHunt: false, mark: "pad", note: "Not in this hunt." }
+  { id: "ox", name: "Ox", group: "Beast", draft: "Clean", verse: "by sevens", inHunt: true, mark: "hoof", note: "A strong farm animal." },
+  { id: "sheep", name: "Sheep", group: "Beast", draft: "Clean", verse: "by sevens", inHunt: true, mark: "hoof", note: "Soft and woolly." },
+  { id: "goat", name: "Goat", group: "Beast", draft: "Clean", verse: "by sevens", inHunt: true, mark: "hoof", note: "An ark animal, not a sidekick." },
+  { id: "hart", name: "Hart", group: "Beast", draft: "Clean", verse: "by sevens", inHunt: true, mark: "hoof", note: "A deer." },
+  { id: "dove", name: "Dove", group: "Fowl", draft: "Clean", verse: "by sevens", inHunt: true, mark: "wing", note: "A story bird, not Pip." },
+  { id: "turtledove", name: "Turtledove", group: "Fowl", draft: "Clean", verse: "by sevens", inHunt: false, mark: "wing", note: "Not in this hunt." },
+  { id: "camel", name: "Camel", group: "Beast", draft: "Not clean", verse: "by two", inHunt: true, mark: "pad", note: "An ark animal, not Jasper." },
+  { id: "coney", name: "Coney", group: "Beast", draft: "Not clean", verse: "by two", inHunt: false, mark: "pad", note: "Not in this hunt." },
+  { id: "hare", name: "Hare", group: "Beast", draft: "Not clean", verse: "by two", inHunt: false, mark: "pad", note: "Not in this hunt." },
+  { id: "swine", name: "Swine", group: "Beast", draft: "Not clean", verse: "by two", inHunt: false, mark: "pad", note: "An ark animal, not a character. Not in this hunt." },
+  { id: "lion", name: "Lion", group: "Beast", draft: "Not clean", verse: "by two", inHunt: true, mark: "pad", note: "An ark animal, not Ari." },
+  { id: "bear", name: "Bear", group: "Beast", draft: "Not clean", verse: "by two", inHunt: false, mark: "pad", note: "Not in this hunt." },
+  { id: "horse", name: "Horse", group: "Beast", draft: "Not clean", verse: "by two", inHunt: false, mark: "pad", note: "Not in this hunt." },
+  { id: "ass", name: "Ass", group: "Beast", draft: "Not clean", verse: "by two", inHunt: false, mark: "pad", note: "Not in this hunt." },
+  { id: "elephant", name: "Elephant", group: "Beast", draft: "Not clean", verse: "by two", inHunt: false, mark: "pad", note: "Not in this hunt." },
+  { id: "wolf", name: "Wolf", group: "Beast", draft: "Not clean", verse: "by two", inHunt: false, mark: "pad", note: "Not in this hunt." },
+  { id: "dog", name: "Dog", group: "Beast", draft: "Not clean", verse: "by two", inHunt: false, mark: "pad", note: "Not in this hunt." },
+  { id: "eagle", name: "Eagle", group: "Fowl", draft: "Not clean", verse: "by sevens", inHunt: false, mark: "wing", note: "Not in this hunt." },
+  { id: "raven", name: "Raven", group: "Fowl", draft: "Not clean", verse: "by sevens", inHunt: true, mark: "wing", note: "A story bird, not Pip." },
+  { id: "owl", name: "Owl", group: "Fowl", draft: "Not clean", verse: "by sevens", inHunt: false, mark: "wing", note: "Not in this hunt." },
+  { id: "vulture", name: "Vulture", group: "Fowl", draft: "Not clean", verse: "by sevens", inHunt: false, mark: "wing", note: "Not in this hunt." },
+  { id: "weasel", name: "Weasel", group: "Creeping thing", draft: "—", verse: "two and two", inHunt: false, mark: "pad", note: "Not in this hunt." },
+  { id: "mouse", name: "Mouse", group: "Creeping thing", draft: "—", verse: "two and two", inHunt: false, mark: "pad", note: "Not in this hunt." },
+  { id: "tortoise", name: "Tortoise", group: "Creeping thing", draft: "—", verse: "two and two", inHunt: false, mark: "pad", note: "Not in this hunt." }
 ];
 
-export const TOTAL_KINDS = ROSTER.length;
-export const TOTAL_ANIMALS = ROSTER.reduce((n, k) => n + k.board, 0);
-
-export const HUNT_SPOTS = [
-  { id: "ox", x: 13, y: 78, s: 1.02, track: "tracks-hoof.webp" },
-  { id: "sheep", x: 27, y: 92, s: 1.0, track: "tracks-hoof.webp" },
-  { id: "goat", x: 40, y: 74, s: 0.9, track: "tracks-hoof.webp" },
-  { id: "hart", x: 52, y: 88, s: 1.08, track: "tracks-hoof.webp" },
-  { id: "dove", x: 63, y: 66, s: 0.62, track: "tracks-bird.webp" },
-  { id: "camel", x: 73, y: 80, s: 1.1, track: "tracks-hoof.webp" },
-  { id: "lion", x: 85, y: 93, s: 1.04, track: "tracks-hoof.webp" },
-  { id: "raven", x: 94, y: 70, s: 0.66, track: "tracks-bird.webp" }
-];
+/** Items that conflict with Aaron's Nov 27 plan. Listed for him in the grown-ups area; not changed. */
+export const PLAN_FLAGS = {
+  goat: "In this hunt, but the Nov 27 plan said to leave goats out. Not swapped yet: Aaron to decide.",
+  swine: "On the list, but the Nov 27 plan said to leave pigs out. Not removed yet: Aaron to decide."
+};
 
 export function kindById(id) {
   return ROSTER.find((k) => k.id === id);
@@ -115,6 +108,7 @@ export const defaultSave = () => ({
   ageBand: "little",
   captions: true,
   reducedMotion: false,
+  sound: true,
   arrivalDone: false
 });
 
