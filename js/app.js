@@ -1,24 +1,29 @@
 import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
-  TOTAL_KINDS, TOTAL_ANIMALS, HUNT_SPOTS, kindById, explorerById,
-  sidekickById, defaultSave, RIGS
-} from "./data.js?v=7.2";
-import { WORLD } from "./world-data.js?v=7.2";
+  kindById, explorerById, sidekickById, defaultSave, RIGS, PLAN_FLAGS
+} from "./data.js?v=8";
+import { WORLD } from "./world-data.js?v=8";
 
-const BUILD_ID = "7.2";
-const BUILD_LABEL = "Build v7.2 · Nov 29, 2026";
+const BUILD_ID = "8";
+const BUILD_LABEL = "Build v8 · Nov 30, 2026";
+/* Test-only route: the regression scripts open the game with ?test=1 to get a read-only hook.
+   Normal players never get window.__bvDebug. Nothing is sent anywhere either way. */
+const TEST = new URLSearchParams(location.search).has("test");
 
 const stage = document.getElementById("stage");
 const $ = (sel, el = stage) => el.querySelector(sel);
+const HOVER = matchMedia("(hover: hover) and (pointer: fine)").matches;
+const TAPWORD = HOVER ? "Click" : "Tap";
 
 let save = load();
 let screen = "title";
-let modal = null; // { type, kindId } | { type: "ledger" } | { type: "pause" }
+let modal = null; // { type: "pause" | "journal" | "found" | "confirm" | "done", ... }
 let caption = "";
 let lastFound = null;
 let parentsUnlocked = false;
-let holdTimer = null;
-let holdStarted = 0;
+let walkedOnce = false;
+let guardUntil = 0;        // touch guard: ignore taps for a moment after the grown-ups gate opens
+let gateCode = null;
 
 function load() {
   try {
@@ -26,6 +31,7 @@ function load() {
     if (!raw) return defaultSave();
     const data = { ...defaultSave(), ...JSON.parse(raw) };
     if (!Array.isArray(data.found)) data.found = [];
+    if (typeof data.sound !== "boolean") data.sound = true;
     return data;
   } catch {
     return defaultSave();
@@ -52,24 +58,54 @@ function go(name) {
 
 function setCaption(text) {
   caption = text;
+  const p = $("#cap");
+  if (p) p.textContent = text;
 }
 
+/* ---------- sound: one shared audio context, unlocked by the first tap (iPhone needs that) ---------- */
+let AC = null;
+function audio() {
+  if (!AC) {
+    try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { AC = null; }
+  }
+  return AC;
+}
+function unlockAudio() {
+  const ctx = audio();
+  if (!ctx) return;
+  if (ctx.state === "suspended") ctx.resume().catch(() => {});
+  try {   // a silent blip started from inside the tap unlocks Safari's audio for later sounds
+    const b = ctx.createBuffer(1, 1, 22050), s = ctx.createBufferSource();
+    s.buffer = b; s.connect(ctx.destination); s.start(0);
+  } catch { /* fine */ }
+}
+["pointerdown", "touchend", "keydown"].forEach((ev) => window.addEventListener(ev, unlockAudio, { passive: true }));
+function tone(ctx, t0, f0, f1, dur, vol, type = "sine") {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t0);
+  if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t0 + dur * 0.8);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(ctx.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+}
+let soundsPlayed = 0;
 function chime(kind = "find") {
-  if (save.reducedMotion) return;
+  if (!save.sound) return;          // its own switch now; Reduce motion no longer mutes the game
+  const ctx = audio();
+  if (!ctx) return;
+  if (ctx.state === "suspended") ctx.resume().catch(() => {});
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = "sine";
-    o.frequency.value = kind === "stamp" ? 392 : kind === "ok" ? 523 : 660;
-    g.gain.value = 0.06;
-    o.connect(g);
-    g.connect(ctx.destination);
-    o.start();
-    o.frequency.exponentialRampToValueAtTime(kind === "stamp" ? 523 : 880, ctx.currentTime + 0.18);
-    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
-    o.stop(ctx.currentTime + 0.32);
-    setTimeout(() => ctx.close(), 500);
+    const t = ctx.currentTime + 0.01;
+    soundsPlayed++;
+    if (kind === "thump") {          // the stamp pressing down
+      tone(ctx, t, 140, 48, 0.32, 0.5);
+      tone(ctx, t, 90, 40, 0.22, 0.35, "triangle");
+    } else if (kind === "cheer") {   // all found: a bright little run
+      [523, 659, 784, 1047].forEach((f, i) => tone(ctx, t + i * 0.11, f, f, 0.34, 0.12, "triangle"));
+    } else if (kind === "wiggle") {
+      tone(ctx, t, 520, 780, 0.18, 0.08); tone(ctx, t + 0.12, 780, 620, 0.16, 0.06);
+    } else if (kind === "ok") tone(ctx, t, 523, 784, 0.25, 0.08);
+    else tone(ctx, t, 660, 880, 0.3, 0.09);          // find
   } catch { /* no audio is fine */ }
 }
 
@@ -77,15 +113,12 @@ function chime(kind = "find") {
 
 function render() {
   stage.classList.toggle("reduced", !!save.reducedMotion);
-  stage.classList.toggle("wide", screen === "hunt");
+  stage.dataset.screen = screen;
   if (screen === "title") stage.innerHTML = titleScreen();
   else if (screen === "explorer") stage.innerHTML = explorerScreen();
   else if (screen === "sidekick") stage.innerHTML = sidekickScreen();
+  else if (screen === "story") stage.innerHTML = storyScreen();
   else if (screen === "map") stage.innerHTML = mapScreen();
-  else if (screen === "chapter") stage.innerHTML = chapterScreen();
-  else if (screen === "arrival") stage.innerHTML = arrivalScreen();
-  else if (screen === "verse") stage.innerHTML = verseScreen();
-  else if (screen === "memory") stage.innerHTML = memoryScreen();
   else if (screen === "hunt") stage.innerHTML = huntScreen();
   else if (screen === "stamp") stage.innerHTML = stampScreen();
   else if (screen === "gate") stage.innerHTML = gateScreen();
@@ -93,11 +126,14 @@ function render() {
   bind();
 }
 
+const slot = () => `<div id="modal-slot">${modalHTML()}</div>`;
+
 function titleScreen() {
   const canContinue = !!(save.explorer && save.sidekick);
+  const started = canContinue && (save.found.length > 0 || save.stamp || save.arrivalDone);
   return `
-    <section class="screen" aria-label="Title">
-      <img class="title-art" src="${art("frame1_title.jpg")}" alt="Juni holds the Lamplight Compass, with Pip the dove, as the sun sets over the water and a distant ark.">
+    <section class="screen title-screen" aria-label="Title">
+      <img class="title-art" src="${art("title_clean.jpg")}" alt="Juni holds the Lamplight Compass, with Pip the dove, as the sun sets over the water and a distant ark.">
       <div class="title-scrim"></div>
       <div class="title-ui">
         <div class="brand">
@@ -106,50 +142,72 @@ function titleScreen() {
           <span class="sample-tag">Playable sample</span>
         </div>
         <div class="title-actions">
-          <button class="btn btn-gold" data-act="play">${canContinue && save.found.length ? "Play again" : "Play"}</button>
-          ${canContinue ? `<button class="btn btn-ghost" data-act="continue">${save.stamp ? "See passport" : save.found.length ? "Continue hunt" : "Continue"}</button>` : ""}
-          <button class="parents-link" data-act="parents">Parents</button>
+          ${started
+            ? `<button class="btn btn-gold btn-big" data-act="continue">${save.stamp ? "See my passport" : "Continue"}</button>
+               <button class="btn btn-ghost" data-act="ask-restart">Play again</button>`
+            : `<button class="btn btn-gold btn-big" data-act="play">Play</button>`}
+          <button class="parents-link" data-act="parents">Grown-ups</button>
         </div>
       </div>
+      ${slot()}
     </section>`;
 }
 
 function explorerScreen() {
   const cards = EXPLORERS.map((e) => `
-    <button type="button" class="card ${save.explorer === e.id ? "selected" : ""}" data-act="pick-explorer" data-id="${e.id}" aria-pressed="${save.explorer === e.id}">
-      <img src="${art(e.file)}" alt="${e.name}">
+    <button type="button" class="card tall ${save.explorer === e.id ? "selected" : ""}" data-act="pick-explorer" data-id="${e.id}" aria-pressed="${save.explorer === e.id}">
+      <img src="${art(e.file)}" alt="${e.name}" draggable="false">
       <div class="name">${e.name}</div>
-      <div class="line">${e.line}</div>
     </button>`).join("");
   return `
-    <section class="screen">
-      ${topbar("Choose your explorer", "title")}
-      <p class="hint-line">Pick one explorer. Juni will still be your guide.</p>
-      <div class="select-wrap explorers">
+    <section class="screen pick">
+      ${topbar("Who will explore?", "title")}
+      <p class="hint-line">${TAPWORD} a face to choose.</p>
+      <div class="select-wrap explorers" id="scroller">
         <div class="grid-explorers">${cards}</div>
       </div>
-      <div class="btn-row">
-        <button class="btn btn-gold" data-act="to-sidekick" ${save.explorer ? "" : "disabled"}>Next</button>
-      </div>
+      <div class="more-cue hidden" id="more-cue" aria-hidden="true">More below ↓</div>
     </section>`;
 }
 
 function sidekickScreen() {
   const cards = SIDEKICKS.map((s) => `
     <button type="button" class="card ${save.sidekick === s.id ? "selected" : ""}" data-act="pick-sidekick" data-id="${s.id}" aria-pressed="${save.sidekick === s.id}">
-      <img src="${art(s.file)}" alt="${s.name} the ${s.kind}">
+      <img src="${art(s.file)}" alt="${s.name} the ${s.kind}" draggable="false">
       <div class="name">${s.name}</div>
-      <div class="line">${s.kind}. ${s.line}</div>
+      <div class="line">${s.kind}</div>
     </button>`).join("");
   return `
-    <section class="screen">
-      ${topbar("Choose your sidekick", "explorer")}
-      <p class="hint-line">Pick one friend to walk with you.</p>
-      <div class="select-wrap sidekicks">
+    <section class="screen pick">
+      ${topbar("Pick a friend", "explorer")}
+      <p class="hint-line">${TAPWORD} a friend to walk with you.</p>
+      <div class="select-wrap sidekicks" id="scroller">
         <div class="grid-sidekicks">${cards}</div>
       </div>
-      <div class="btn-row">
-        <button class="btn btn-gold" data-act="to-map" ${save.sidekick ? "" : "disabled"}>Next</button>
+      <div class="more-cue hidden" id="more-cue" aria-hidden="true">More friends below ↓</div>
+    </section>`;
+}
+
+function storyScreen() {
+  const v = VERSES.gen622;
+  return `
+    <section class="screen story-screen">
+      <img class="story-bg" src="${fin("chapter-card.webp")}" alt="" draggable="false">
+      <div class="story-topbar">
+        <button class="btn-icon" data-act="back" data-back="sidekick" aria-label="Back">←</button>
+        <button class="btn-chip" data-act="to-map">Voyage Map</button>
+      </div>
+      <div class="story-body">
+        <img class="noah" src="${art("noah.jpg")}" alt="Noah stands beside the ark he is building, smiling." draggable="false">
+        <div class="story-text">
+          <p class="chapter-kicker">Chapter 1 · Animal Tracks</p>
+          <p class="story">God told Noah to build a big ark. Noah did everything God said.</p>
+          <div class="verse-card">
+            <p class="ref">${v.ref} · King James Version</p>
+            <blockquote>${v.text}</blockquote>
+          </div>
+          <button class="btn btn-gold btn-big" data-act="to-hunt">Find the animals</button>
+        </div>
       </div>
     </section>`;
 }
@@ -159,72 +217,11 @@ function mapScreen() {
   const side = sidekickById(save.sidekick);
   return `
     <section class="screen map-screen">
-      ${topbar("Voyage Map", "sidekick")}
-      <img class="map-art" src="${art("frame3_map_noah_lit.jpg")}" alt="Juni points at the Voyage Map. Noah’s island shows the ark. Other islands stay locked in this sample.">
+      ${topbar("Voyage Map", "story")}
+      <img class="map-art" src="${art("frame3_map_noah_lit.jpg")}" alt="Juni points at the Voyage Map. Noah’s island shows the ark. Other islands stay locked in this sample." draggable="false">
       <div class="map-panel">
-        <p><strong>Juni:</strong> Only Noah’s island is lit. You will play as ${exp.name} and ${side.name}.</p>
-        <button class="btn btn-gold" data-act="to-chapter">Enter Noah’s island</button>
-        <p class="locked-note">Jonah, Daniel, and David are locked. The Great Fish stays on the Jonah island.</p>
-      </div>
-    </section>`;
-}
-
-function chapterScreen() {
-  return `
-    <section class="screen chapter">
-      <img class="chapter-art" src="${fin("chapter-card.webp")}" alt="A trail of glowing footprints leads across a golden meadow to the ark being built under a rainbow.">
-      <div class="chapter-title">
-        <span>Chapter 1</span>
-        <strong>Animal Tracks</strong>
-      </div>
-      <div class="chapter-actions">
-        <button class="btn btn-gold" data-act="to-arrival">Begin</button>
-        <button class="parents-link" data-act="back" data-back="map">Back to map</button>
-      </div>
-    </section>`;
-}
-
-function arrivalScreen() {
-  return `
-    <section class="screen arrival">
-      ${topbar("Noah’s island", "chapter")}
-      <img class="noah" src="${art("noah.jpg")}" alt="Noah stands beside the ark with a wooden mallet, smiling.">
-      <p class="story">God told Noah to make an ark of gopher wood, with rooms, a window, a door in the side, and three stories. This is a short retelling, not the verse itself.</p>
-      <div class="btn-row">
-        <button class="btn btn-gold" data-act="to-verse">Read the verse</button>
-      </div>
-    </section>`;
-}
-
-function verseScreen() {
-  const v = VERSES.gen614_16;
-  return `
-    <section class="screen arrival">
-      ${topbar("The pattern of the ark", "arrival")}
-      <div class="verse-card">
-        <p class="ref">${v.ref} · King James Version</p>
-        <blockquote>${v.text}</blockquote>
-        <span class="badge-kjv">Exact KJV</span>
-      </div>
-      <div class="btn-row">
-        <button class="btn btn-gold" data-act="to-memory">Continue</button>
-      </div>
-    </section>`;
-}
-
-function memoryScreen() {
-  const v = VERSES.gen622;
-  return `
-    <section class="screen arrival">
-      ${topbar("A verse to remember", "verse")}
-      <div class="verse-card">
-        <p class="ref">${v.ref} · King James Version</p>
-        <blockquote>${v.text}</blockquote>
-        <span class="badge-kjv">Exact KJV</span>
-      </div>
-      <p class="story">Noah obeyed God. Now we will look for animals God told him to bring — Animal Tracks.</p>
-      <div class="btn-row">
-        <button class="btn btn-gold" data-act="to-hunt">Find the animals</button>
+        <p>Only Noah’s island is open. You are playing as ${exp.name} with ${side.name}.</p>
+        <button class="btn btn-gold" data-act="to-story">Go to Noah’s island</button>
       </div>
     </section>`;
 }
@@ -232,96 +229,148 @@ function memoryScreen() {
 function huntScreen() {
   const exp = explorerById(save.explorer);
   const side = sidekickById(save.sidekick);
-  const foundN = save.found.length;
-  const done = foundN >= HUNT_ORDER.length;
+  const done = save.found.length >= HUNT_ORDER.length;
   if (!caption) {
     caption = done
-      ? "You found all eight kinds in this hunt. Stamp your passport when you are ready."
-      : `Follow the tracks to find each animal. Tap where you want to walk. ${side.name} can help you look.`;
+      ? "You found every animal! Stamp your passport."
+      : `Follow the tracks to find each animal. ${TAPWORD} where you want to walk.`;
   }
   return `
     <section class="screen hunt ${save.ageBand === "brave" ? "brave-mode" : ""}">
       <div class="hunt-top">
         <button class="btn-icon" data-act="pause" aria-label="Pause">❚❚</button>
         <div class="party">
-          <img src="${art(exp.file)}" alt="${exp.name}">
-          <img src="${art(side.file)}" alt="${side.name}">
+          <img src="${art(exp.file)}" alt="${exp.name}" draggable="false">
+          <img src="${art(side.file)}" alt="${side.name}" draggable="false">
         </div>
-        <div>
-          <div style="font-weight:800;font-size:.9rem">Animal Tracks</div>
-        </div>
-        <div class="counter" aria-live="polite">${foundN} / 8 kinds</div>
+        <div class="hunt-name">Animal Tracks</div>
+        <div class="counter" id="counter" aria-live="polite">${save.found.length} / ${HUNT_ORDER.length}</div>
       </div>
       <div class="world-wrap" id="world-wrap">
         ${worldHTML()}
-        ${!done ? `<div class="pan-hint" id="pan-hint">${matchMedia("(hover: hover)").matches
+        ${!done ? `<div class="pan-hint ${walkedOnce ? "faded" : ""}" id="pan-hint">${HOVER
           ? `<b>Click</b> where you want to walk<span class="ph-or">or use</span><kbd aria-label="arrow keys">← ↑ ↓ →</kbd>`
           : `<b>Tap</b> where you want to walk`}</div>` : ""}
       </div>
-      <div class="caption" ${save.captions ? "" : "hidden"}>
-        <p>${caption}</p>
-        <div class="hunt-tools">
-          <button class="tool" data-act="hint">Hint</button>
-          <button class="tool" data-act="ledger">Ark list</button>
-          ${done ? `<button class="tool" data-act="to-stamp">Stamp</button>` : ""}
-        </div>
+      <div class="caption ${save.captions ? "" : "no-words"}">
+        <p id="cap" ${save.captions ? "" : "hidden"}>${caption}</p>
+        <div class="hunt-tools" id="hunt-tools">${toolsHTML()}</div>
       </div>
-      ${modalHTML()}
+      ${slot()}
     </section>`;
+}
+function toolsHTML() {
+  const done = save.found.length >= HUNT_ORDER.length;
+  return `<button class="tool" data-act="hint">Hint</button>
+    <button class="tool" data-act="journal">Animals</button>
+    ${done ? `<button class="tool tool-stamp glow" data-act="to-stamp">Stamp</button>` : ""}`;
 }
 
 function stampScreen() {
+  const v = VERSES.gen622;
   return `
-    <section class="screen">
+    <section class="screen stamp-screen">
       ${topbar("Voyage Passport", "hunt")}
       <div class="passport ${save.reducedMotion ? "reduced" : ""}">
         <div class="passport-book">
-          <h2>Voyage Passport</h2>
-          <p>Sample stamp for finishing Animal Tracks. The official rainbow island stamp comes after Rainbow Promise in the full game.</p>
-          <div class="stamp-wrap"><img class="stamp-art" src="${fin("stamp.webp")}" alt="Rainbow passport stamp with the ark and a dove."><span class="sparkles big" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+          <h2>You did it!</h2>
+          <p class="stamp-sub">You found every animal on Noah’s island.</p>
+          <div class="stamp-wrap" id="stamp-wrap"><img class="stamp-art" src="${fin("stamp.webp")}" alt="Passport stamp with the ark and a dove." draggable="false"><span class="sparkles big" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
           <p class="stamp-label">Chapter 1 · Animal Tracks</p>
-          <p><strong>Saved on this device.</strong> No name or profile was stored.</p>
+          <div class="verse-card small">
+            <p class="ref">${v.ref} · King James Version</p>
+            <blockquote>${v.text}</blockquote>
+          </div>
+          <p class="fine">Saved on this device only.</p>
         </div>
+        <div class="confetti" aria-hidden="true">${"<i></i>".repeat(18)}</div>
         <div class="btn-row">
-          <button class="btn btn-gold" data-act="title">Done</button>
-          <button class="btn btn-teal" data-act="ledger">Ark list</button>
+          <button class="btn btn-gold btn-big" data-act="title">Done</button>
+          <button class="btn btn-teal" data-act="ask-restart">Play again</button>
         </div>
       </div>
-      ${modalHTML()}
+      ${slot()}
     </section>`;
 }
 
+const NUMWORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+function newGateCode() {
+  const d = []; while (d.length < 3) { const n = 1 + Math.floor(Math.random() * 9); if (!d.includes(n)) d.push(n); }
+  gateCode = { want: d, got: [] };
+}
 function gateScreen() {
+  if (!gateCode) newGateCode();
+  const keys = [1, 2, 3, 4, 5, 6, 7, 8, 9, "⌫", 0].map((k) => `<button class="key" data-act="${k === "⌫" ? "gate-del" : "gate-key"}" data-id="${k}" aria-label="${k === "⌫" ? "Delete" : k}">${k}</button>`).join("");
+  const boxes = [0, 1, 2].map((i) => `<span class="digit">${gateCode.got[i] ?? ""}</span>`).join("");
   return `
     <section class="screen gate">
-      ${topbar("Parents", "title")}
-      <p>Hold the compass for three seconds to open parent settings. This gate collects no information.</p>
-      <button class="hold-area" id="hold" aria-label="Hold for three seconds">Hold</button>
-      <p id="hold-msg" style="text-align:center;font-weight:700"></p>
+      ${topbar("Grown-ups only", "title")}
+      <div class="gate-body">
+        <p class="gate-ask">Ask a grown-up to help.</p>
+        <p class="gate-q">Type the numbers:<br><strong>${gateCode.want.map((n) => NUMWORDS[n]).join(", ")}</strong></p>
+        <div class="digits" id="digits">${boxes}</div>
+        <p id="gate-msg" class="gate-msg" aria-live="polite"></p>
+        <div class="keypad">${keys}</div>
+        <p class="fine">This gate stores nothing and sends nothing.</p>
+      </div>
     </section>`;
 }
 
 function settingsScreen() {
+  const v = VERSES.gen72_3, c = VERSES.gen614_16;
+  const rows = ROSTER.map((k) => {
+    const flag = PLAN_FLAGS[k.id];
+    return `<tr class="${k.inHunt ? "" : "dim"}${flag ? " flag" : ""}"><td>${k.name}${flag ? ` <span class="flag-mark" title="${flag}">⚑</span>` : ""}</td><td>${k.group}</td><td>${k.draft}</td><td>${k.verse}</td><td>${k.inHunt ? "Yes" : ""}</td></tr>`;
+  }).join("");
+  const flags = Object.entries(PLAN_FLAGS).map(([id, t]) => `<li><strong>${kindById(id).name}:</strong> ${t}</li>`).join("");
   return `
     <section class="screen settings">
-      ${topbar("Parent settings", "title")}
-      <label>Age band
-        <select data-set="ageBand">
-          <option value="little" ${save.ageBand === "little" ? "selected" : ""}>Little Explorer (4–6)</option>
-          <option value="brave" ${save.ageBand === "brave" ? "selected" : ""}>Brave Explorer (7–10)</option>
-        </select>
-      </label>
-      <label>Captions
-        <input type="checkbox" data-set="captions" ${save.captions ? "checked" : ""}>
-      </label>
-      <label>Reduce motion
-        <input type="checkbox" data-set="reducedMotion" ${save.reducedMotion ? "checked" : ""}>
-      </label>
-      <p>Progress stays on this device only. Nothing is sent anywhere. This sample has no account, ads, or purchases.</p>
-      <div class="btn-row">
-        <button class="btn btn-ink" data-act="clear-save">Clear save</button>
-        <button class="btn btn-gold" data-act="title">Done</button>
+      ${topbar("Grown-ups", "title")}
+      <div class="settings-body">
+        <div class="set-group">
+          <label>Age band
+            <select data-set="ageBand">
+              <option value="little" ${save.ageBand === "little" ? "selected" : ""}>Little Explorer (4–6)</option>
+              <option value="brave" ${save.ageBand === "brave" ? "selected" : ""}>Brave Explorer (7–10)</option>
+            </select>
+          </label>
+          <label>Captions (words only; buttons always stay)
+            <input type="checkbox" data-set="captions" ${save.captions ? "checked" : ""}>
+          </label>
+          <label>Sound
+            <input type="checkbox" data-set="sound" ${save.sound ? "checked" : ""}>
+          </label>
+          <label>Reduce motion
+            <input type="checkbox" data-set="reducedMotion" ${save.reducedMotion ? "checked" : ""}>
+          </label>
+        </div>
+        <p>Progress stays on this device only. Nothing is sent anywhere. This sample has no account, ads, or purchases.</p>
+
+        <h3 class="set-h">The ark’s pattern</h3>
+        <div class="verse-card">
+          <p class="ref">${c.ref} · King James Version</p>
+          <blockquote>${c.text}</blockquote>
+        </div>
+
+        <h3 class="set-h">Ark boarding list <span class="ruling">Needs the pastor’s ruling</span></h3>
+        <p>Until the pastor rules, children see only the verse’s own words: “by sevens” or “by two”. They do not see clean or unclean tags, pair counts or totals. The draft groups below are for grown-ups to review and are not shown in play. The names are for play; Genesis does not list these kinds.</p>
+        <div class="table-scroll"><table class="ledger">
+          <thead><tr><th>Kind</th><th>Group</th><th>Draft tag (pending)</th><th>Verse wording</th><th>In hunt</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table></div>
+        <div class="verse-card">
+          <p class="ref">${v.ref} · King James Version</p>
+          <blockquote>${v.text}</blockquote>
+        </div>
+        <div class="plan-flags"><p><strong>⚑ For Aaron to decide (not changed yet):</strong></p><ul>${flags}</ul></div>
+
+        <div class="btn-row">
+          <button class="btn btn-ink" data-act="ask-clear">Clear save</button>
+          <button class="btn btn-gold" data-act="title">Done</button>
+        </div>
+        <p class="build-tag">${BUILD_LABEL}</p>
       </div>
+      ${slot()}
     </section>`;
 }
 
@@ -333,67 +382,102 @@ function topbar(title, back) {
     </div>`;
 }
 
+function closeX() { return `<button class="modal-x" data-act="close-modal" aria-label="Close">✕</button>`; }
 function modalHTML() {
   if (!modal) return "";
   if (modal.type === "pause") {
     return `
-      <div class="modal-back"><div class="modal">
+      <div class="modal-back" data-backdrop="1"><div class="modal small" role="dialog" aria-label="Paused">
+        ${closeX()}
         <h3>Paused</h3>
-        <div class="btn-row">
-          <button class="btn btn-gold" data-act="resume">Resume</button>
+        <div class="btn-row col">
+          <button class="btn btn-gold btn-big" data-act="close-modal">Keep playing</button>
           <button class="btn btn-teal" data-act="title">Title</button>
-          <button class="btn btn-ghost" style="color:#2c2416;border-color:#2c2416" data-act="parents">Parents</button>
+          <button class="btn btn-line" data-act="parents">Grown-ups</button>
         </div>
         <p class="build-tag" id="build-tag">${BUILD_LABEL}</p>
       </div></div>`;
   }
-  if (modal.type === "ledger") {
-    const rows = ROSTER.map((k) => {
-      const found = save.found.includes(k.id);
-      const cls = found ? "found-row" : k.inHunt ? "" : "dim";
-      const status = found ? "Found" : k.inHunt ? "In this hunt" : "Not in this hunt";
-      return `<tr class="${cls}"><td>${k.name}</td><td>${k.tag}</td><td>${k.board}</td><td>${status}</td></tr>`;
+  if (modal.type === "journal") {
+    const faces = HUNT_ORDER.map((id) => {
+      const k = kindById(id), got = save.found.includes(id);
+      return `<div class="jface ${got ? "got" : ""}"><div class="jimg"><img src="${fin(id + ".webp")}" alt="${got ? k.name : "Not found yet"}" draggable="false">${got ? "" : `<b aria-hidden="true">?</b>`}</div><span>${got ? k.name : "?"}</span></div>`;
     }).join("");
-    const v = VERSES.gen72_3;
     return `
-      <div class="modal-back"><div class="modal">
-        <h3>Ark boarding list</h3>
-        <p class="totals">${TOTAL_KINDS} kinds · ${TOTAL_ANIMALS} animals will board. This hunt shows 8 kinds. We do not draw all ${TOTAL_ANIMALS}.</p>
-        <p class="hint-line">These names are for play. Genesis does not list twenty-four species.</p>
-        <table class="ledger">
-          <thead><tr><th>Kind</th><th>Tag</th><th>Board</th><th></th></tr></thead>
-          <tbody>${rows}</tbody>
-        </table>
-        <div class="verse-card" style="margin:12px 0">
-          <p class="ref">${v.ref} · King James Version</p>
-          <blockquote>${v.text}</blockquote>
-          <span class="badge-kjv">Exact KJV</span>
-        </div>
-        <div class="btn-row"><button class="btn btn-gold" data-act="close-modal">Close</button></div>
+      <div class="modal-back" data-backdrop="1"><div class="modal journal" role="dialog" aria-label="Animals found">
+        ${closeX()}
+        <h3>My animals <small>${save.found.length} of ${HUNT_ORDER.length}</small></h3>
+        <div class="jgrid">${faces}</div>
       </div></div>`;
   }
   if (modal.type === "found") {
     const k = kindById(modal.kindId);
-    const clean = k.tag.startsWith("Clean");
-    const tagClass = clean ? "clean" : k.tag.startsWith("Creeping") ? "creeping" : "unclean";
-    const pairWord = k.board === 14 ? "seven pairs (14)" : "one pair (2)";
-    const brave = save.ageBand === "brave"
-      ? `<p>${k.tag}. Fowls board by sevens, even if a fowl is unclean. Beasts that are not clean board by two.</p>`
-      : "";
+    const brave = save.ageBand === "brave" && k.group === "Fowl"
+      ? `<p class="brave-line">“Of fowls also of the air by sevens, the male and the female” (Genesis 7:3).</p>` : "";
     return `
-      <div class="modal-back"><div class="modal">
-        <div class="found-stage"><img class="found-art" src="${fin(k.id + ".webp")}" alt="${k.name}"><span class="sparkles big" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
-        <h3 style="text-align:center">${k.name}</h3>
-        <div style="text-align:center">
-          <span class="tag ${tagClass}"><span class="mark ${k.mark}" aria-hidden="true"></span> ${k.tag}</span>
+      <div class="modal-back" data-backdrop="1"><div class="modal found" role="dialog" aria-label="${k.name} found">
+        ${closeX()}
+        <div class="found-stage"><img class="found-art" src="${fin(k.id + ".webp")}" alt="${k.name}" draggable="false"><span class="sparkles big" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
+        <div class="found-text">
+          <h3>${k.name}</h3>
+          <p class="board-count">The verse says: ${k.verse}.</p>
+          <p class="found-note">${k.note}</p>
+          ${brave}
+          <div class="btn-row"><button class="btn btn-gold btn-big" data-act="close-modal">Got it</button></div>
         </div>
-        <p class="board-count">This kind boards as ${pairWord}.</p>
-        <p style="text-align:center">${k.note}</p>
-        ${brave}
-        <div class="btn-row"><button class="btn btn-gold" data-act="close-found">Got it</button></div>
+      </div></div>`;
+  }
+  if (modal.type === "done") {
+    return `
+      <div class="modal-back celebrate" data-backdrop="1"><div class="modal done" role="dialog" aria-label="All found">
+        <div class="confetti" aria-hidden="true">${"<i></i>".repeat(18)}</div>
+        <h3>You found every animal!</h3>
+        <p>Stamp your passport.</p>
+        <button class="stamp-btn glow" data-act="to-stamp" aria-label="Stamp my passport"><img src="${fin("stamp.webp")}" alt="" draggable="false"><span>Stamp!</span></button>
+      </div></div>`;
+  }
+  if (modal.type === "confirm") {
+    const C = {
+      restart: ["Start again?", "This clears the animals you found.", "Yes, start again", "No, keep them"],
+      clear: ["Clear the save?", "This clears the explorer, friend and animals found on this device.", "Clear save", "Cancel"],
+      leave: ["Leave the game?", "Your animals are saved on this device.", "Leave", "Stay and play"]
+    }[modal.kind];
+    return `
+      <div class="modal-back" data-backdrop="1"><div class="modal small" role="alertdialog" aria-label="${C[0]}">
+        <h3>${C[0]}</h3>
+        <p>${C[1]}</p>
+        <div class="btn-row col">
+          <button class="btn btn-gold btn-big" data-act="close-modal">${C[3]}</button>
+          <button class="btn btn-line" data-act="confirm-yes">${C[2]}</button>
+        </div>
       </div></div>`;
   }
   return "";
+}
+
+function openModal(m) {
+  modal = m;
+  const s = $("#modal-slot");
+  if (s) s.innerHTML = modalHTML(); else render();
+  if (screen === "hunt") { keys.clear(); }
+  const f = s && s.querySelector(".btn-gold, .stamp-btn");
+  if (f && HOVER) f.focus({ preventScroll: true });
+}
+function closeModal() {
+  const was = modal;
+  modal = null;
+  const s = $("#modal-slot");
+  if (s) s.innerHTML = "";
+  if (was && was.type === "found") {
+    lastFound = null;
+    // the animal steps out once the card is closed, so the child sees it happen
+    stage.querySelectorAll(".animal-at.await").forEach((el) => { el.classList.remove("await"); if (el.dataset.enter) el.classList.add(el.dataset.enter); });
+    if (save.found.length >= HUNT_ORDER.length && !save.stamp) {
+      setCaption("You found every animal! Stamp your passport.");
+      chime("cheer");
+      openModal({ type: "done" });
+    }
+  }
 }
 
 /* ---------- events ---------- */
@@ -401,49 +485,68 @@ function modalHTML() {
 function bind() {
   stage.onclick = onClick;
   if (screen === "hunt") bindWorld();
-  if (screen === "gate") bindHold();
+  if (screen === "stamp") stampIn();
+  if (screen === "explorer" || screen === "sidekick") bindMoreCue();
   stage.querySelectorAll("[data-set]").forEach((el) => {
     el.addEventListener("change", () => {
+      if (performance.now() < guardUntil) { render(); return; }
       const key = el.getAttribute("data-set");
       save[key] = el.type === "checkbox" ? el.checked : el.value;
       persist();
+      if (key === "reducedMotion") stage.classList.toggle("reduced", !!save.reducedMotion);
+      if (key === "sound" && save.sound) chime("ok");
     });
   });
 }
+function bindMoreCue() {
+  const sc = $("#scroller"), cue = $("#more-cue");
+  if (!sc || !cue) return;
+  const upd = () => cue.classList.toggle("hidden", sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 12);
+  sc.addEventListener("scroll", upd, { passive: true });
+  requestAnimationFrame(upd);
+  cue.onclick = () => sc.scrollBy({ top: sc.clientHeight * 0.7, behavior: save.reducedMotion ? "auto" : "smooth" });
+}
+// stop the first touch after the gate opens from landing on a setting under the finger
+stage.addEventListener("click", (e) => { if (performance.now() < guardUntil) { e.preventDefault(); e.stopPropagation(); } }, true);
+stage.addEventListener("pointerdown", (e) => { if (performance.now() < guardUntil) { e.preventDefault(); e.stopPropagation(); } }, true);
 
 function onClick(ev) {
+  if (ev.target.closest("[data-backdrop]") && ev.target === ev.target.closest("[data-backdrop]")) {
+    if (modal) closeModal();     // tap outside = close (for a question, that is the safe "no")
+    return;
+  }
   const btn = ev.target.closest("[data-act]");
   if (!btn) return;
   const act = btn.getAttribute("data-act");
-  if (act === "play") {
-    save.found = [];
-    save.stamp = false;
-    save.arrivalDone = false;
-    persist();
-    go("explorer");
+  if (act === "play") startOver();
+  else if (act === "ask-restart") openModal({ type: "confirm", kind: "restart" });
+  else if (act === "ask-clear") openModal({ type: "confirm", kind: "clear" });
+  else if (act === "confirm-yes") {
+    const k = modal && modal.kind;
+    modal = null;
+    if (k === "restart") startOver();
+    else if (k === "clear") { save = defaultSave(); persist(); walkedOnce = false; go("title"); }
+    else if (k === "leave") leaveGame();
   } else if (act === "continue") {
     if (save.stamp) go("stamp");
-    else if (save.found.length && save.explorer && save.sidekick) {
-      setCaption("Welcome back. Find the rest of the tracks.");
+    else if (save.arrivalDone && save.explorer && save.sidekick) {
+      setCaption(save.found.length ? "Welcome back. Find the rest of the tracks." : "");
+      resetWorld();
       go("hunt");
-    } else if (save.explorer && save.sidekick) go("map");
+    } else if (save.explorer && save.sidekick) go("story");
     else go("explorer");
-  } else if (act === "parents") go("gate");
+  } else if (act === "parents") { newGateCode(); go("gate"); }
   else if (act === "back") go(btn.getAttribute("data-back") || "title");
   else if (act === "pick-explorer") {
     save.explorer = btn.getAttribute("data-id");
     persist();
-    render();
+    pickThen(btn, "sidekick");
   } else if (act === "pick-sidekick") {
     save.sidekick = btn.getAttribute("data-id");
     persist();
-    render();
-  } else if (act === "to-sidekick") { if (save.explorer) go("sidekick"); }
-  else if (act === "to-map") { if (save.sidekick) go("map"); }
-  else if (act === "to-chapter") go("chapter");
-  else if (act === "to-arrival") go("arrival");
-  else if (act === "to-verse") go("verse");
-  else if (act === "to-memory") go("memory");
+    pickThen(btn, "story");
+  } else if (act === "to-map") go("map");
+  else if (act === "to-story") go("story");
   else if (act === "to-hunt") {
     save.arrivalDone = true;
     persist();
@@ -452,49 +555,104 @@ function onClick(ev) {
     go("hunt");
   } else if (act === "spot") walkToSpot(btn.getAttribute("data-id"));
   else if (act === "hint") hint();
-  else if (act === "ledger") { modal = { type: "ledger" }; render(); }
-  else if (act === "pause") { modal = { type: "pause" }; render(); }
-  else if (act === "resume" || act === "close-modal") { modal = null; render(); }
-  else if (act === "close-found") {
-    modal = null;
-    if (save.found.length >= HUNT_ORDER.length) {
-      setCaption("You found all eight kinds in this hunt. Stamp your passport when you are ready.");
-    }
-    render();
-    lastFound = null;
-  } else if (act === "to-stamp") {
+  else if (act === "journal") openModal({ type: "journal" });
+  else if (act === "pause") openModal({ type: "pause" });
+  else if (act === "close-modal") closeModal();
+  else if (act === "to-stamp") {
     save.stamp = true;
     persist();
-    chime("stamp");
     go("stamp");
   } else if (act === "title") go("title");
-  else if (act === "clear-save") {
-    save = defaultSave();
-    persist();
-    go("title");
+  else if (act === "gate-key") gateKey(+btn.getAttribute("data-id"));
+  else if (act === "gate-del") { gateCode.got.pop(); gateDigits(); }
+}
+function startOver() {
+  save.found = [];
+  save.stamp = false;
+  save.arrivalDone = false;
+  persist();
+  walkedOnce = false;
+  caption = "";
+  go("explorer");
+}
+function pickThen(btn, next) {
+  stage.querySelectorAll(".card.selected").forEach((c) => { c.classList.remove("selected"); c.setAttribute("aria-pressed", "false"); });
+  btn.classList.add("selected"); btn.setAttribute("aria-pressed", "true");
+  chime("ok");
+  const at = screen;
+  setTimeout(() => { if (screen === at) go(next); }, save.reducedMotion ? 120 : 380);
+}
+function gateDigits() {
+  const d = $("#digits");
+  if (d) d.innerHTML = [0, 1, 2].map((i) => `<span class="digit">${gateCode.got[i] ?? ""}</span>`).join("");
+}
+function gateKey(n) {
+  if (gateCode.got.length >= 3) return;
+  gateCode.got.push(n);
+  gateDigits();
+  if (gateCode.got.length < 3) return;
+  if (gateCode.got.every((x, i) => x === gateCode.want[i])) {
+    parentsUnlocked = true;
+    gateCode = null;
+    guardUntil = performance.now() + 500;
+    go("settings");
+    const s = $(".settings");
+    if (s) { s.classList.add("guarded"); setTimeout(() => s.classList.remove("guarded"), 500); }
+  } else {
+    const m = $("#gate-msg");
+    if (m) m.textContent = "Not quite. Try these numbers.";
+    setTimeout(() => { if (screen !== "gate") return; newGateCode(); const keep = $("#gate-msg") && $("#gate-msg").textContent; render(); const m2 = $("#gate-msg"); if (m2) m2.textContent = keep; }, 600);
   }
 }
+function stampIn() {
+  const w = $("#stamp-wrap");
+  if (!w) return;
+  if (save.reducedMotion) { chime("thump"); return; }
+  w.classList.add("pressing");
+  setTimeout(() => { if (screen !== "stamp") return; chime("thump"); stage.classList.add("shake"); w.classList.add("landed"); setTimeout(() => stage.classList.remove("shake"), 400); setTimeout(() => chime("cheer"), 380); }, 520);
+}
+
+/* Back button: keep one guard entry in history and ask before leaving. */
+let leaving = false;
+function armBack() { try { history.pushState({ bv: 1 }, ""); } catch { /* fine */ } }
+window.addEventListener("popstate", () => {
+  if (leaving) return;
+  armBack();
+  if (modal && modal.type !== "confirm") { closeModal(); return; }
+  if (!modal) openModal({ type: "confirm", kind: "leave" });
+});
+function leaveGame() {
+  leaving = true;
+  history.go(-2);
+  setTimeout(() => { leaving = false; render(); }, 800);   // nowhere to go back to: stay on the title
+}
+/* no long-press menus or text selection anywhere in the game */
+document.addEventListener("contextmenu", (e) => e.preventDefault());
+document.addEventListener("selectstart", (e) => { if (!e.target.closest || !e.target.closest("input, select")) e.preventDefault(); });
+document.addEventListener("dragstart", (e) => e.preventDefault());
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && modal) { e.preventDefault(); closeModal(); }
+});
 
 function findSpot(id) {
   if (modal) return;
   const k = kindById(id);
   if (!k) return;
-  if (!save.found.includes(id)) {
+  const isNew = !save.found.includes(id);
+  if (isNew) {
     save.found = [...save.found, id];
     persist();
     chime("find");
   }
-  const pairWord = k.board === 14 ? "fourteen will board (seven pairs)" : "two will board (one pair)";
-  setCaption(`${k.name}: ${pairWord}.`);
-  modal = { type: "found", kindId: id };
+  setCaption(`You found the ${k.name.toLowerCase()}! The verse says ${k.verse}.`);
   lastFound = id;
-  render();
+  if (isNew) showFoundInWorld(id);
+  openModal({ type: "found", kindId: id });
 }
 
 function hint() {
   const side = sidekickById(save.sidekick);
   setCaption(worldHint(side));
-  render();
 }
 
 /* ---------- explorable world ---------- */
@@ -658,7 +816,9 @@ const ANIMAL_H = { ox: 230, camel: 260, hart: 200, lion: 170, sheep: 140, goat: 
 const ANIMAL_AR = { ox: 535, sheep: 449, goat: 430, hart: 355, dove: 359, camel: 376, lion: 465, raven: 445 };   // art width at 560 tall
 const ART_PAD = 21 / 560;   // transparent padding top and bottom in assets/final art
 // where a found animal shows itself (the raven hid in the olive tree and the dove behind a bush; they hop out beside them)
-const REVEAL = { raven: { x: 1390, y: 470 }, dove: { x: 1862, y: 632 } };
+// v8: hart, lion and camel step out into the open instead of standing behind a tree, bush or palm
+const REVEAL_HART = { x: 800, y: 670 }, REVEAL_LION = { x: 3110, y: 745 }, REVEAL_CAMEL = { x: 2920, y: 620 };
+const REVEAL = { raven: { x: 1390, y: 470 }, dove: { x: 1862, y: 632 }, hart: REVEAL_HART, lion: REVEAL_LION, camel: REVEAL_CAMEL };
 function animalAt(sp) { return REVEAL[sp.id] || { x: sp.x, y: sp.y }; }
 function animalBox(sp) {
   const at = animalAt(sp), d = depth(at.y);
@@ -668,24 +828,14 @@ function animalBox(sp) {
 function worldHTML() {
   const e = rigFor(save.explorer || "juni", "juni");
   const k = rigFor(save.sidekick || "pip", "pip");
-  const props = WORLD.props.map((p) => {
+  const props = WORLD.props.map((p, i) => {
     const d = depth(p.y);
-    return `<img class="prop" draggable="false" data-t="${p.t}" src="assets/world/${p.t}.webp?v=${BUILD_ID}" alt="" style="left:${p.x}px;top:${p.y}px;height:${p.h * d}px;z-index:${Math.round(p.y)};transform:translate(-50%,-${(p.a * 100).toFixed(1)}%)${p.f ? " scaleX(-1)" : ""}">`;
+    return `<img class="prop" draggable="false" data-i="${i}" data-t="${p.t}" src="assets/world/${p.t}.webp?v=${BUILD_ID}" alt="" style="left:${p.x}px;top:${p.y}px;height:${p.h * d}px;z-index:${Math.round(p.y)};transform:translate(-50%,-${(p.a * 100).toFixed(1)}%)${p.f ? " scaleX(-1)" : ""}">`;
   }).join("");
   const b = WORLD.bridge;
   const bridge = `<img class="prop bridge" draggable="false" src="assets/world/bridge.webp?v=${BUILD_ID}" alt="" style="left:${b.x - b.w / 2}px;top:${b.top}px;width:${b.w}px;height:${b.h}px;z-index:3">`;
   const found = new Set(save.found);
-  const spots = WORLD.spots.map((sp) => {
-    const kd = kindById(sp.id), d = depth(sp.y);
-    const isFound = found.has(sp.id);
-    const animal = isFound
-      ? `<div class="animal-at ${lastFound === sp.id ? "pop" : ""}" data-id="${sp.id}" style="${animalBox(sp)}">
-           <img draggable="false" src="${fin(sp.id + ".webp")}" alt="${kd.name}"><span class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></div>`
-      : printsFor(sp);
-    const btn = isFound ? "" : `<button class="spot-btn" data-act="spot" data-id="${sp.id}" aria-label="Tracks: walk here to look for an animal"
-        style="left:${sp.x}px;top:${sp.y}px;width:${150 * d}px;height:${150 * d}px"></button>`;
-    return animal + btn;
-  }).join("");
+  const spots = WORLD.spots.map((sp) => (found.has(sp.id) ? animalHTML(sp, false) : printsFor(sp) + spotBtnHTML(sp))).join("");
   return `
     <div class="world2" id="world">
       <img class="ground" draggable="false" src="assets/world/world.webp?v=${BUILD_ID}" alt="A wide land: a meadow by the ark, an olive grove, a stream with a little bridge, rocky hills and a palm oasis." style="width:${WORLD.W}px;height:${WORLD.H}px">
@@ -702,9 +852,47 @@ function worldHTML() {
     </button>
     ${e.fallback ? `<div class="art-note">Walking art for ${(EXPLORERS.find((x) => x.id === save.explorer) || { name: "this explorer" }).name} is coming. Juni walks for now.</div>` : ""}`;
 }
+function animalHTML(sp, pop) {
+  const kd = kindById(sp.id);
+  const at = animalAt(sp), out = pop && REVEAL[sp.id];
+  const move = out ? `;--fx:${(sp.x - at.x).toFixed(0)}px;--fy:${(sp.y - at.y).toFixed(0)}px` : "";
+  return `<div class="animal-at ${pop ? "await" : ""}" data-enter="${out ? "stepout" : pop ? "pop" : ""}" data-id="${sp.id}" role="img" aria-label="${kd.name}" style="${animalBox(sp)}${move}">
+           <img draggable="false" src="${fin(sp.id + ".webp")}" alt=""><span class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></div>`;
+}
+function spotBtnHTML(sp) {
+  const d = depth(sp.y);
+  return `<button class="spot-btn" data-act="spot" data-id="${sp.id}" aria-label="Tracks: walk here to look for an animal"
+        style="left:${sp.x}px;top:${sp.y}px;width:max(${150 * d}px, var(--mins, 0px));height:max(${150 * d}px, var(--mins, 0px))"></button>`;
+}
+/* v8: a find updates only what changed (no world rebuild, no re-requested pictures) */
+function showFoundInWorld(id) {
+  if (!els || !els.world) return;
+  const sp = WORLD.spots.find((s) => s.id === id);
+  els.world.querySelectorAll(`.print[data-spot="${id}"], .spot-btn[data-id="${id}"]`).forEach((n) => n.remove());
+  els.prints = els.prints.filter((p) => p.dataset.spot !== id);
+  els.world.insertAdjacentHTML("beforeend", animalHTML(sp, !save.reducedMotion));
+  els.animals = [...els.world.querySelectorAll(".animal-at")];
+  if (els.minimap) els.minimap.insertAdjacentHTML("beforeend", `<i class="mm-found" style="left:${sp.x / WORLD.W * 100}%;top:${sp.y / WORLD.H * 100}%"></i>`);
+  const c = $("#counter"); if (c) c.textContent = `${save.found.length} / ${HUNT_ORDER.length}`;
+  const t = $("#hunt-tools"); if (t) t.innerHTML = toolsHTML();
+  if (save.found.length >= HUNT_ORDER.length) { const ph = $("#pan-hint"); if (ph) ph.remove(); }
+}
+function fadePill() {
+  if (walkedOnce) return;
+  walkedOnce = true;
+  const ph = $("#pan-hint");
+  if (ph) ph.classList.add("faded");
+}
+function wiggle(el) {
+  chime("wiggle");
+  if (save.reducedMotion) return;
+  el.classList.remove("wiggle"); void el.offsetWidth; el.classList.add("wiggle");
+  setTimeout(() => el.classList.remove("wiggle"), 700);
+}
 function walkTo(x, y, findId = null) {
   const p = findPath(hero.x, hero.y, x, y);
   path = p || [];
+  if (p) fadePill();
   pendingFind = p ? findId : null;
   return !!p;
 }
@@ -722,11 +910,15 @@ function bindWorld() {
   els = {
     wrap, world: $("#world"), hero: $("#hero"), buddy: $("#buddy"), compass: $("#compass"),
     mmHero: $("#mm-hero"), mmView: $("#mm-view"), minimap: $("#minimap"),
-    prints: [...stage.querySelectorAll(".print")]
+    prints: [...stage.querySelectorAll(".print")],
+    props: [...stage.querySelectorAll(".world2 .prop[data-i]")].map((el) => ({ el, p: WORLD.props[+el.dataset.i], tall: TALL.has(WORLD.props[+el.dataset.i].t), see: false })),
+    animals: [...stage.querySelectorAll(".animal-at")], hint: $("#pan-hint"), mmDim: false, frame: 0
   };
   els.printState = new Map();
   wrap.addEventListener("click", (e) => {
     if (modal || e.target.closest(".spot-btn") || e.target.closest(".minimap")) return;
+    const an = e.target.closest(".animal-at");
+    if (an) { wiggle(an); return; }
     const r = wrap.getBoundingClientRect();
     const x = cam.x + (e.clientX - r.left) / cam.s, y = cam.y + (e.clientY - r.top) / cam.s;
     if (walkTo(x, y)) showTapRing(path[path.length - 1]);
@@ -738,7 +930,8 @@ function bindWorld() {
     walkTo((e.clientX - r.left) / r.width * WORLD.W, (e.clientY - r.top) / r.height * WORLD.H);
   });
   measureWrap();
-  if (window.ResizeObserver) { els.ro = new ResizeObserver(() => { measureWrap(); layoutCam(true); }); els.ro.observe(wrap); }
+  for (const pr of els.props) { const im = pr.el; const setA = () => { pr.ar = (im.naturalWidth || 1) / (im.naturalHeight || 1); }; if (im.complete) setA(); else im.addEventListener("load", setA, { once: true }); }
+  if (window.ResizeObserver) { els.ro = new ResizeObserver(() => { measureWrap(); els.mmRect = null; layoutCam(true); }); els.ro.observe(wrap); }
   for (const who of [hero, buddy]) { who.px = who.x; who.py = who.y; }
   acc = 0; alpha = 1;
   layoutCam(true);
@@ -759,6 +952,7 @@ function layoutCam(snap) {
   // phones: 1.3x the field height; wide desktop windows zoom in so the world stays several screens wide
   cam.s = Math.min(Math.max(h * 1.3 / WORLD.H, w * 3.1 / WORLD.W), h * 2.6 / WORLD.H);
   const vw = w / cam.s, vh = h / cam.s;
+  if (els && els.world && els._mins !== cam.s) { els.world.style.setProperty("--mins", (56 / cam.s).toFixed(1) + "px"); els._mins = cam.s; }
   const tx = clamp(hx - vw / 2, 0, WORLD.W - vw), ty = clamp(hy - vh * 0.62, 0, WORLD.H - vh);
   if (snap || !cam.ready || save.reducedMotion) { cam.x = tx; cam.y = ty; cam.vx = 0; cam.vy = 0; cam.ready = true; }
   else {
@@ -988,12 +1182,16 @@ function draw() {
   placeSprite(els.buddy, k, buddy, frameFor(k, buddy), lift);
   // tracks glow only when you are close (or the hint points at them)
   const near = (brave() ? 260 : 340), now = performance.now();
+  litNear.clear();
   for (const p of els.prints) {
     const sp = p.dataset.spot;
-    const x = parseFloat(p.style.left), y = parseFloat(p.style.top);
-    const lit = hyp(x - hero.x, y - hero.y) < near * depth(y) || (hintSpot === sp && now < hintUntil);
+    if (p._x === undefined) { p._x = parseFloat(p.style.left); p._y = parseFloat(p.style.top); }
+    const close = hyp(p._x - hero.x, p._y - hero.y) < near * depth(p._y);
+    if (close) litNear.add(sp);
+    const lit = close || (hintSpot === sp && now < hintUntil);
     if (els.printState.get(p) !== lit) { p.classList.toggle("lit", lit); els.printState.set(p, lit); }
   }
+  if ((els.frame++ & 3) === 0) { seeThrough(e, k); minimapDodge(); }
   // minimap
   els.mmHero.style.left = rx(hero) / WORLD.W * 100 + "%"; els.mmHero.style.top = ry(hero) / WORLD.H * 100 + "%";
   const vw = view.w / cam.s, vh = view.h / cam.s;
@@ -1007,6 +1205,46 @@ function draw() {
     els.compass.style.left = sx + "px"; els.compass.style.top = sy + "px";
     els.compass.firstElementChild.style.transform = `rotate(${a}deg)`;
   } else els.compass.classList.add("hidden");
+}
+const litNear = new Set();
+const TALL = new Set(["olive", "palm", "bush1", "bush2", "rock1", "rock2"]);
+function boxOf(x, y, w, h) { return { l: x - w / 2, r: x + w / 2, t: y - h, b: y }; }
+function overlapFrac(a, b) {
+  const w = Math.min(a.r, b.r) - Math.max(a.l, b.l), h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+  return w > 0 && h > 0 ? (w * h) / ((a.r - a.l) * (a.b - a.t)) : 0;
+}
+/* v8: a tree, bush or rock turns see-through while the explorer, the friend or a found animal stands behind it */
+function seeThrough(e, k) {
+  const subs = [];
+  const add = (x, y, rig) => { const d = depth(y), h = rig.hw * d; subs.push({ y, box: boxOf(x, y, h * rig.w / rig.h * 0.55, h * 0.9) }); };
+  add(hero.x, hero.y, e);
+  if (k.kind !== "bird" || buddy.alt < 4) add(buddy.x, buddy.y, k);
+  for (const sp of WORLD.spots) {
+    if (!save.found.includes(sp.id)) continue;
+    const at = animalAt(sp), d = depth(at.y), h = (ANIMAL_H[sp.id] || 180) * d, w = h * (ANIMAL_AR[sp.id] || 450) / 560 * 0.8;
+    subs.push({ y: at.y, box: boxOf(at.x, at.y, w, h) });
+  }
+  for (const pr of els.props) {
+    if (!pr.tall) continue;
+    const p = pr.p, d = depth(p.y), h = p.h * d, w = h * (pr.ar || 1);
+    const pb = { l: p.x - w / 2, r: p.x + w / 2, t: p.y - h * p.a, b: p.y + h * (1 - p.a) - h * 0.04 };
+    const hide = subs.some((s) => s.y < p.y - 2 && overlapFrac(s.box, pb) > 0.18);
+    if (hide !== pr.see) { pr.see = hide; pr.el.classList.toggle("see-through", hide); }
+  }
+}
+/* v8: the little map steps aside (fades, lets taps through) when tracks sit under it */
+function minimapDodge() {
+  if (!els.minimap) return;
+  const W = view.w, mr = els.mmRect || (els.mmRect = (() => { const a = els.minimap.getBoundingClientRect(), b = els.wrap.getBoundingClientRect(); return { l: a.left - b.left - 20, r: a.right - b.left + 20, t: a.top - b.top - 20, b: a.bottom - b.top + 30 }; })());
+  let under = false;
+  for (const sp of WORLD.spots) {
+    if (save.found.includes(sp.id)) continue;
+    for (const [x, y] of [[sp.x, sp.y], sp.trail]) {
+      const sx = (x - cam.x) * cam.s, sy = (y - cam.y) * cam.s;
+      if (sx > mr.l && sx < mr.r && sy > mr.t && sy < mr.b && sx < W) under = true;
+    }
+  }
+  if (under !== els.mmDim) { els.mmDim = under; els.minimap.classList.toggle("dodge", under); }
 }
 function nearestUnfound() {
   let best = null, bd = Infinity;
@@ -1024,7 +1262,8 @@ function compassTarget() {
   if (hintSpot && now < hintUntil) sp = WORLD.spots.find((s) => s.id === hintSpot && !save.found.includes(s.id));
   else if (!brave()) sp = nearestUnfound();
   if (!sp) return null;
-  const onTrail = hyp(sp.trail[0] - hero.x, sp.trail[1] - hero.y) < 140 || hyp(sp.x - hero.x, sp.y - hero.y) < 300;
+  // v8: the arrow stays on until that animal's prints are glowing, so there is never a gap with no guide
+  const onTrail = litNear.has(sp.id) || hyp(sp.x - hero.x, sp.y - hero.y) < 120;
   if (onTrail) return null;
   return { x: sp.trail[0], y: sp.trail[1] };
 }
@@ -1045,55 +1284,33 @@ window.addEventListener("keydown", (e) => {
   if (!k) return;
   e.preventDefault();
   keys.add(k);
+  fadePill();
 });
 window.addEventListener("keyup", (e) => { const k = KEYMAP[e.key]; if (k) keys.delete(k); });
 window.addEventListener("blur", () => keys.clear());
-window.addEventListener("resize", () => { if (els && screen === "hunt") { measureWrap(); layoutCam(true); } });
-/* read-only state for the automated regression test (no data leaves the device) */
-window.__bvDebug = {
-  build: BUILD_ID, depth: (y) => depth(y),
-  get live() { return !!els && els.buddy === document.querySelector("#buddy") && els.hero === document.querySelector("#hero"); },
-  get loops() { return loopCount; },
-  placeBuddy: (x, y) => { buddy.x = x; buddy.y = y; buddy.going = false; },
-  get pose() { return { hero: { view: hero.view, row: hero.row, col: hero.col, sw: hero.sw, switches: hero.switches, moving: hero.moving },
-    buddy: { view: buddy.view, row: buddy.row, col: buddy.col, sw: buddy.sw, switches: buddy.switches, moving: buddy.moving } }; },
-  setReduced: (v) => { save.reducedMotion = !!v; },  // test-only, not saved
-  rigs: () => ({ hero: rigFor(save.explorer || "juni", "juni"), buddy: rigFor(save.sidekick || "pip", "pip") }),
-  get hero() { return { ...hero }; }, get buddy() { return { ...buddy }; }, get cam() { return { ...cam }; },
-  place: (x, y) => { hero.x = x; hero.y = y; path = []; seedCrumbs(); buddy.x = x - 110; buddy.y = y; if (grid && blocked(buddy.x, buddy.y)) buddy.x = x; buddy.going = false; hero.px = hero.x; hero.py = hero.y; buddy.px = buddy.x; buddy.py = buddy.y; },
-  blocked: (x, y) => (grid ? blocked(x, y) : null), spots: () => WORLD.spots, world: () => ({ W: WORLD.W, H: WORLD.H, bridge: WORLD.bridge, props: WORLD.props }),
-  walkTo: (x, y) => walkTo(x, y),
-  animals: () => WORLD.spots.map((sp) => ({ id: sp.id, ...animalAt(sp), h: ANIMAL_H[sp.id] })),
-  get crumbs() { return crumbs.length; }
-};
-
-function bindHold() {
-  const hold = $("#hold");
-  const msg = $("#hold-msg");
-  if (!hold) return;
-  const start = (e) => {
-    e.preventDefault();
-    hold.classList.add("holding");
-    holdStarted = Date.now();
-    hold.textContent = "Keep holding…";
-    holdTimer = setTimeout(() => {
-      parentsUnlocked = true;
-      chime("ok");
-      go("settings");
-    }, 3000);
+window.addEventListener("resize", () => { if (els && screen === "hunt") { measureWrap(); els.mmRect = null; layoutCam(true); } });
+/* read-only state for the automated regression test: only on the ?test=1 route, never for players */
+if (TEST) {
+  window.__bvDebug = {
+    build: BUILD_ID, depth: (y) => depth(y),
+    get live() { return !!els && els.buddy === document.querySelector("#buddy") && els.hero === document.querySelector("#hero"); },
+    get loops() { return loopCount; },
+    get sounds() { return soundsPlayed; },
+    get audioState() { return AC ? AC.state : "none"; },
+    placeBuddy: (x, y) => { buddy.x = x; buddy.y = y; buddy.going = false; },
+    get pose() { return { hero: { view: hero.view, row: hero.row, col: hero.col, sw: hero.sw, switches: hero.switches, moving: hero.moving },
+      buddy: { view: buddy.view, row: buddy.row, col: buddy.col, sw: buddy.sw, switches: buddy.switches, moving: buddy.moving } }; },
+    setReduced: (v) => { save.reducedMotion = !!v; },  // test-only, not saved
+    rigs: () => ({ hero: rigFor(save.explorer || "juni", "juni"), buddy: rigFor(save.sidekick || "pip", "pip") }),
+    get hero() { return { ...hero }; }, get buddy() { return { ...buddy }; }, get cam() { return { ...cam }; },
+    place: (x, y) => { hero.x = x; hero.y = y; path = []; seedCrumbs(); buddy.x = x - 110; buddy.y = y; if (grid && blocked(buddy.x, buddy.y)) buddy.x = x; buddy.going = false; hero.px = hero.x; hero.py = hero.y; buddy.px = buddy.x; buddy.py = buddy.y; },
+    blocked: (x, y) => (grid ? blocked(x, y) : null), spots: () => WORLD.spots, world: () => ({ W: WORLD.W, H: WORLD.H, bridge: WORLD.bridge, props: WORLD.props }),
+    walkTo: (x, y) => walkTo(x, y),
+    animals: () => WORLD.spots.map((sp) => ({ id: sp.id, ...animalAt(sp), h: ANIMAL_H[sp.id] })),
+    get gate() { return gateCode ? [...gateCode.want] : null; },
+    get modal() { return modal ? modal.type : null; },
+    get crumbs() { return crumbs.length; }
   };
-  const stop = () => {
-    hold.classList.remove("holding");
-    clearTimeout(holdTimer);
-    if (!parentsUnlocked && Date.now() - holdStarted < 3000) {
-      hold.textContent = "Hold";
-      if (msg) msg.textContent = "Hold a little longer.";
-    }
-  };
-  hold.addEventListener("pointerdown", start);
-  hold.addEventListener("pointerup", stop);
-  hold.addEventListener("pointerleave", stop);
-  hold.addEventListener("pointercancel", stop);
 }
 
 /* ---------- service worker (same-origin only) ---------- */
@@ -1104,13 +1321,14 @@ fetch("version.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.ok ? 
   const u = new URL(location.href);
   if (u.searchParams.get("b") === String(v.build)) return;   // already tried once
   u.searchParams.set("b", String(v.build));
-  const go = () => location.replace(u.toString());
+  const reload = () => location.replace(u.toString());
   if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
-    navigator.serviceWorker.getRegistration().then((reg) => (reg ? reg.update() : null)).catch(() => {}).finally(go);
-  } else go();
+    navigator.serviceWorker.getRegistration().then((reg) => (reg ? reg.update() : null)).catch(() => {}).finally(reload);
+  } else reload();
 }).catch(() => {});
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   navigator.serviceWorker.register("./sw.js").catch(() => {});
 }
 
+armBack();
 render();
