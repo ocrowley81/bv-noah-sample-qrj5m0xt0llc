@@ -1,20 +1,92 @@
-/* Same-origin cache only. No third-party requests. */
-const CACHE = "bv-noah-sample-v7.2";
+/* Same-origin cache only. No third-party requests. Build v8:
+   - everything the game shows is saved on the first visit (walk sheets right after the rest),
+   - saved files are served first (the build number in the cache name keeps them fresh),
+   - the page itself and version.json still check the network first, so a new build shows up. */
+const CACHE = "bv-noah-sample-v8";
+const CORE = [
+ "./",
+ "./index.html",
+ "./css/styles.css",
+ "./js/app.js",
+ "./js/data.js",
+ "./js/world-data.js",
+ "./manifest.webmanifest",
+ "./favicon.png",
+ "./favicon-32.png",
+ "./apple-touch-icon.png",
+ "./assets/art/explorer_abigail.jpg",
+ "./assets/art/explorer_asher.jpg",
+ "./assets/art/explorer_caleb.jpg",
+ "./assets/art/explorer_clara.jpg",
+ "./assets/art/explorer_eden.jpg",
+ "./assets/art/explorer_ezra.jpg",
+ "./assets/art/explorer_juni.jpg",
+ "./assets/art/explorer_mia.jpg",
+ "./assets/art/explorer_micah.jpg",
+ "./assets/art/frame3_map_noah_lit.jpg",
+ "./assets/art/noah.jpg",
+ "./assets/art/sidekick_bear.jpg",
+ "./assets/art/sidekick_clover.jpg",
+ "./assets/art/sidekick_jasper.jpg",
+ "./assets/art/sidekick_lion.jpg",
+ "./assets/art/sidekick_olive.jpg",
+ "./assets/art/sidekick_penny.jpg",
+ "./assets/art/sidekick_pip.jpg",
+ "./assets/art/title_clean.jpg",
+ "./assets/art/ui_bg_explorer.jpg",
+ "./assets/art/ui_bg_sidekick.jpg",
+ "./assets/final/camel.webp",
+ "./assets/final/chapter-card.webp",
+ "./assets/final/dove.webp",
+ "./assets/final/goat.webp",
+ "./assets/final/hart.webp",
+ "./assets/final/lion.webp",
+ "./assets/final/ox.webp",
+ "./assets/final/raven.webp",
+ "./assets/final/sheep.webp",
+ "./assets/final/stamp.webp",
+ "./assets/fonts/CrimsonPro-Italic-VariableFont_wght.ttf",
+ "./assets/fonts/CrimsonPro-VariableFont_wght.ttf",
+ "./assets/fonts/Outfit-VariableFont_wght.ttf",
+ "./assets/world/bridge.webp",
+ "./assets/world/bush1.webp",
+ "./assets/world/bush2.webp",
+ "./assets/world/olive.webp",
+ "./assets/world/palm.webp",
+ "./assets/world/print-bird.webp",
+ "./assets/world/print-hoof.webp",
+ "./assets/world/print-paw.webp",
+ "./assets/world/rock1.webp",
+ "./assets/world/rock2.webp",
+ "./assets/world/world-mini.webp",
+ "./assets/world/world.webp"
+];
+const WALK = [
+ "./assets/walk/abigail.webp",
+ "./assets/walk/ari.webp",
+ "./assets/walk/asher.webp",
+ "./assets/walk/bo.webp",
+ "./assets/walk/caleb.webp",
+ "./assets/walk/clara.webp",
+ "./assets/walk/clover.webp",
+ "./assets/walk/eden.webp",
+ "./assets/walk/ezra.webp",
+ "./assets/walk/jasper.webp",
+ "./assets/walk/juni.webp",
+ "./assets/walk/mia.webp",
+ "./assets/walk/micah.webp",
+ "./assets/walk/olive.webp",
+ "./assets/walk/penny.webp",
+ "./assets/walk/pip.webp"
+];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll([
-      "./",
-      "./index.html",
-      "./css/styles.css?v=7.2",
-      "./js/app.js?v=7.2",
-      "./js/data.js?v=7.2",
-      "./js/world-data.js?v=7.2",
-      "./manifest.webmanifest",
-      "./favicon.png",
-      "./apple-touch-icon.png"
-    ])).then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await cache.addAll(CORE.map((u) => new Request(u, { cache: "reload" })));
+    await Promise.allSettled(WALK.map((u) => cache.add(new Request(u, { cache: "reload" }))));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", (event) => {
@@ -29,14 +101,21 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
-  // network-first so updates show up; cache is the offline fallback
+  const fresh = req.mode === "navigate" || url.pathname.endsWith("/version.json") || url.pathname.endsWith("/sw.js");
+  if (fresh) {
+    event.respondWith(
+      fetch(req, { cache: "no-store" }).then((res) => {
+        if (res.ok && req.mode === "navigate") { const copy = res.clone(); caches.open(CACHE).then((c) => c.put("./index.html", copy)); }
+        return res;
+      }).catch(() => caches.open(CACHE).then((c) => c.match(req, { ignoreSearch: true }).then((hit) => hit || c.match("./index.html"))))
+    );
+    return;
+  }
+  // cache first: files are saved per build, so the ?v= query is not needed to tell them apart
   event.respondWith(
-    fetch(req, { cache: "no-cache" }).then((res) => {   // always revalidate: no stale builds
-      if (res.ok) {
-        const copy = res.clone();
-        caches.open(CACHE).then((cache) => cache.put(req, copy));
-      }
+    caches.open(CACHE).then((c) => c.match(req, { ignoreSearch: true }).then((hit) => hit || fetch(req).then((res) => {
+      if (res.ok) c.put(req, res.clone());
       return res;
-    }).catch(() => caches.match(req).then((hit) => hit || caches.match("./index.html")))
+    })))
   );
 });
