@@ -1,8 +1,8 @@
-/* Same-origin cache only. No third-party requests. Build v8:
+/* Same-origin cache only. No third-party requests. Build v9:
    - everything the game shows is saved on the first visit (walk sheets right after the rest),
    - saved files are served first (the build number in the cache name keeps them fresh),
    - the page itself and version.json still check the network first, so a new build shows up. */
-const CACHE = "bv-noah-sample-v8";
+const CACHE = "bv-noah-sample-v9";
 const CORE = [
  "./",
  "./index.html",
@@ -10,6 +10,7 @@ const CORE = [
  "./js/app.js",
  "./js/data.js",
  "./js/world-data.js",
+ "./js/narration.js",
  "./manifest.webmanifest",
  "./favicon.png",
  "./favicon-32.png",
@@ -41,6 +42,7 @@ const CORE = [
  "./assets/final/goat.webp",
  "./assets/final/hart.webp",
  "./assets/final/lion.webp",
+ "./assets/final/noah-stand.webp",
  "./assets/final/ox.webp",
  "./assets/final/raven.webp",
  "./assets/final/sheep.webp",
@@ -79,12 +81,15 @@ const WALK = [
  "./assets/walk/penny.webp",
  "./assets/walk/pip.webp"
 ];
+/* narrator lines (assets/voice/*.mp3): saved when present; a line not generated yet is simply skipped */
+const VOICE = [];
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     await cache.addAll(CORE.map((u) => new Request(u, { cache: "reload" })));
     await Promise.allSettled(WALK.map((u) => cache.add(new Request(u, { cache: "reload" }))));
+    await Promise.allSettled(VOICE.map((u) => cache.add(new Request(u, { cache: "reload" }))));
     await self.skipWaiting();
   })());
 });

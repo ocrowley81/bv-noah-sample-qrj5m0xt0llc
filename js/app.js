@@ -1,11 +1,12 @@
 import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
   kindById, explorerById, sidekickById, defaultSave, RIGS
-} from "./data.js?v=8";
-import { WORLD } from "./world-data.js?v=8";
+} from "./data.js?v=9";
+import { WORLD } from "./world-data.js?v=9";
+import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=9";
 
-const BUILD_ID = "8";
-const BUILD_LABEL = "Build v8 · Nov 30, 2026";
+const BUILD_ID = "9";
+const BUILD_LABEL = "Build v9 · Dec 4, 2026";
 /* Test-only route: the regression scripts open the game with ?test=1 to get a read-only hook.
    Normal players never get window.__bvDebug. Nothing is sent anywhere either way. */
 const TEST = new URLSearchParams(location.search).has("test");
@@ -49,6 +50,7 @@ function persist() {
 function art(file) { return `assets/art/${file}`; }
 function fin(file) { return `assets/final/${file}`; }
 function go(name) {
+  stopVoice();
   screen = name;
   if (name !== "hunt") lastFound = null;
   modal = null;
@@ -104,9 +106,71 @@ function chime(kind = "find") {
       [523, 659, 784, 1047].forEach((f, i) => tone(ctx, t + i * 0.11, f, f, 0.34, 0.12, "triangle"));
     } else if (kind === "wiggle") {
       tone(ctx, t, 520, 780, 0.18, 0.08); tone(ctx, t + 0.12, 780, 620, 0.16, 0.06);
-    } else if (kind === "ok") tone(ctx, t, 523, 784, 0.25, 0.08);
+    } else if (kind === "call") {    // a mate calls back from nearby
+      tone(ctx, t, 440, 560, 0.16, 0.07, "triangle"); tone(ctx, t + 0.2, 470, 600, 0.18, 0.07, "triangle");
+    } else if (kind === "pair") {    // two and two
+      tone(ctx, t, 587, 587, 0.18, 0.09, "triangle"); tone(ctx, t + 0.26, 784, 784, 0.22, 0.09, "triangle");
+    } else if (kind === "lamp") tone(ctx, t, 1175, 1568, 0.4, 0.05);
+    else if (kind === "door") { tone(ctx, t, 110, 55, 0.5, 0.45); tone(ctx, t + 0.02, 70, 40, 0.4, 0.3, "triangle"); }
+    else if (kind === "ok") tone(ctx, t, 523, 784, 0.25, 0.08);
     else tone(ctx, t, 660, 880, 0.3, 0.09);          // find
   } catch { /* no audio is fine */ }
+}
+
+/* ---------- narrator (v9): one voice line at a time, on the same unlocked audio context ----------
+   Lines come from js/narration.js. A line plays only when Sound is on and its file is marked ready;
+   a missing or broken file is skipped silently. Captions are set the same way whether or not a voice plays. */
+const voiceBuf = new Map();        // id -> AudioBuffer | "missing" | Promise
+const voiceLog = [];               // test hook only: what each request did
+let voiceSrc = null, voiceSeq = 0;
+function logVoice(id, result) { if (TEST) { voiceLog.push({ id, result }); if (voiceLog.length > 200) voiceLog.shift(); } }
+function loadVoice(l) {
+  const have = voiceBuf.get(l.id);
+  if (have) return Promise.resolve(have);
+  const ctx = audio();
+  if (!ctx) return Promise.resolve("missing");
+  const p = fetch(`${l.file}?v=${BUILD_ID}`).then((r) => { if (!r.ok) throw new Error("no file"); return r.arrayBuffer(); })
+    .then((ab) => new Promise((res, rej) => { const q = ctx.decodeAudioData(ab, res, rej); if (q && q.then) q.then(res, rej); }))
+    .then((buf) => { voiceBuf.set(l.id, buf); return buf; })
+    .catch(() => { voiceBuf.set(l.id, "missing"); return "missing"; });
+  voiceBuf.set(l.id, p);
+  return p;
+}
+function stopVoice() {
+  voiceSeq++;
+  if (voiceSrc) { try { voiceSrc.stop(); } catch { /* already done */ } voiceSrc = null; }
+}
+/* speak("id") or speak(["id1", "id2"]) – later lines in a list play after the one before ends */
+function speak(ids) {
+  stopVoice();
+  const list = (Array.isArray(ids) ? ids : [ids]).map((id) => LINE[id]).filter(Boolean);
+  const seq = voiceSeq;
+  const next = (i) => {
+    if (i >= list.length || seq !== voiceSeq) return;
+    const l = list[i];
+    if (!save.sound) { logVoice(l.id, "muted"); return; }
+    if (!l.ready) { logVoice(l.id, "not-ready"); next(i + 1); return; }
+    loadVoice(l).then((buf) => {
+      if (seq !== voiceSeq || !save.sound) return;
+      if (buf === "missing") { logVoice(l.id, "missing"); next(i + 1); return; }
+      const ctx = audio();
+      try {
+        if (ctx.state === "suspended") ctx.resume().catch(() => {});
+        const s = ctx.createBufferSource(), g = ctx.createGain();
+        g.gain.value = 0.95; s.buffer = buf; s.connect(g); g.connect(ctx.destination);
+        s.onended = () => { if (voiceSrc === s) voiceSrc = null; next(i + 1); };
+        s.start(ctx.currentTime + 0.02); voiceSrc = s; logVoice(l.id, "played");
+      } catch { logVoice(l.id, "missing"); next(i + 1); }
+    });
+  };
+  next(0);
+}
+/* say: put the line's exact words in the caption and read them */
+function say(id, also) {
+  const l = LINE[id];
+  if (!l) return;
+  setCaption(l.text);
+  speak(also ? [id].concat(also) : id);
 }
 
 /* ---------- screens ---------- */
@@ -230,11 +294,7 @@ function huntScreen() {
   const exp = explorerById(save.explorer);
   const side = sidekickById(save.sidekick);
   const done = save.found.length >= HUNT_ORDER.length;
-  if (!caption) {
-    caption = done
-      ? "You found every animal! Stamp your passport."
-      : `Follow the tracks to find each animal. ${TAPWORD} where you want to walk.`;
-  }
+  if (!caption) caption = LINE[save.boarded ? "verse-gen716" : done ? "all-found" : HOVER ? "hunt-start-click" : "hunt-start-tap"].text;
   return `
     <section class="screen hunt ${save.ageBand === "brave" ? "brave-mode" : ""}">
       <div class="hunt-top">
@@ -260,7 +320,7 @@ function huntScreen() {
     </section>`;
 }
 function toolsHTML() {
-  const done = save.found.length >= HUNT_ORDER.length;
+  const done = !!save.boarded;   // v9: the stamp comes after the animals are in the ark
   return `<button class="tool" data-act="hint">Hint</button>
     <button class="tool" data-act="journal">Animals</button>
     ${done ? `<button class="tool tool-stamp glow" data-act="to-stamp">Stamp</button>` : ""}`;
@@ -427,7 +487,8 @@ function modalHTML() {
     return `
       <div class="modal-back celebrate" data-backdrop="1"><div class="modal done" role="dialog" aria-label="All found">
         <div class="confetti" aria-hidden="true">${"<i></i>".repeat(18)}</div>
-        <h3>You found every animal!</h3>
+        <h3>They are all safe in the ark!</h3>
+        <div class="verse-card small"><p class="ref">${VERSES.gen716.ref} · King James Version</p><blockquote>${VERSES.gen716.text}</blockquote></div>
         <p>Stamp your passport.</p>
         <button class="stamp-btn glow" data-act="to-stamp" aria-label="Stamp my passport"><img src="${fin("stamp.webp")}" alt="" draggable="false"><span>Stamp!</span></button>
       </div></div>`;
@@ -468,11 +529,11 @@ function closeModal() {
     lastFound = null;
     // the animal steps out once the card is closed, so the child sees it happen
     stage.querySelectorAll(".animal-at.await").forEach((el) => { el.classList.remove("await"); if (el.dataset.enter) el.classList.add(el.dataset.enter); });
-    if (save.found.length >= HUNT_ORDER.length && !save.stamp) {
-      setCaption("You found every animal! Stamp your passport.");
-      chime("cheer");
-      openModal({ type: "done" });
-    }
+    // v9: its mate comes and the pair joins the line; after the last find, lead them all home
+    const fresh = !parade.some((m) => m.id === was.kindId);
+    if (fresh && save.found.includes(was.kindId)) joinParade(was.kindId);
+    if (allFound() && !save.boarded) { say("all-found"); chime("cheer"); }
+    else if (fresh) say("mate-joins");
   }
 }
 
@@ -482,6 +543,7 @@ function bind() {
   stage.onclick = onClick;
   if (screen === "hunt") bindWorld();
   if (screen === "stamp") stampIn();
+  if (screen === "story") speak(["story-intro", "verse-gen622"]);
   if (screen === "explorer" || screen === "sidekick") bindMoreCue();
   stage.querySelectorAll("[data-set]").forEach((el) => {
     el.addEventListener("change", () => {
@@ -491,6 +553,7 @@ function bind() {
       persist();
       if (key === "reducedMotion") stage.classList.toggle("reduced", !!save.reducedMotion);
       if (key === "sound" && save.sound) chime("ok");
+      if (key === "sound" && !save.sound) stopVoice();
     });
   });
 }
@@ -526,9 +589,10 @@ function onClick(ev) {
   } else if (act === "continue") {
     if (save.stamp) go("stamp");
     else if (save.arrivalDone && save.explorer && save.sidekick) {
-      setCaption(save.found.length ? "Welcome back. Find the rest of the tracks." : "");
+      caption = "";
       resetWorld();
       go("hunt");
+      say(save.boarded ? "all-safe" : allFound() ? "all-found" : save.found.length ? "welcome-back" : HOVER ? "hunt-start-click" : "hunt-start-tap");
     } else if (save.explorer && save.sidekick) go("story");
     else go("explorer");
   } else if (act === "parents") { newGateCode(); go("gate"); }
@@ -546,9 +610,10 @@ function onClick(ev) {
   else if (act === "to-hunt") {
     save.arrivalDone = true;
     persist();
-    setCaption("");
+    caption = "";
     resetWorld();
     go("hunt");
+    say(HOVER ? "hunt-start-click" : "hunt-start-tap");
   } else if (act === "spot") walkToSpot(btn.getAttribute("data-id"));
   else if (act === "hint") hint();
   else if (act === "journal") openModal({ type: "journal" });
@@ -565,6 +630,7 @@ function onClick(ev) {
 function startOver() {
   save.found = [];
   save.stamp = false;
+  save.boarded = false;
   save.arrivalDone = false;
   persist();
   walkedOnce = false;
@@ -603,6 +669,7 @@ function gateKey(n) {
 function stampIn() {
   const w = $("#stamp-wrap");
   if (!w) return;
+  setTimeout(() => { if (screen === "stamp") speak(["stamp", "verse-gen622"]); }, save.reducedMotion ? 300 : 1300);
   if (save.reducedMotion) { chime("thump"); return; }
   w.classList.add("pressing");
   setTimeout(() => { if (screen !== "stamp") return; chime("thump"); stage.classList.add("shake"); w.classList.add("landed"); setTimeout(() => stage.classList.remove("shake"), 400); setTimeout(() => chime("cheer"), 380); }, 520);
@@ -640,15 +707,15 @@ function findSpot(id) {
     persist();
     chime("find");
   }
-  setCaption(`You found the ${k.name.toLowerCase()}! The verse says ${k.verse}.`);
+  say(`find-${id}`, save.ageBand === "brave" && k.group === "Fowl" ? ["brave-fowl"] : null);
   lastFound = id;
   if (isNew) showFoundInWorld(id);
   openModal({ type: "found", kindId: id });
 }
 
 function hint() {
-  const side = sidekickById(save.sidekick);
-  setCaption(worldHint(side));
+  if (board && board.phase !== "end") return;
+  say(worldHint());
 }
 
 /* ---------- explorable world ---------- */
@@ -785,6 +852,7 @@ function resetWorld() {
   buddy.x = hero.x - 110; buddy.y = hero.y; buddy.alt = 0; buddy.face = 1;
   path = []; pendingFind = null; hintSpot = null; cam.ready = false;
   seedCrumbs();
+  parade = []; ptrail = [{ x: hero.x, y: hero.y }]; board = null; resetNoah();
 }
 seedCrumbs();
 
@@ -831,11 +899,16 @@ function worldHTML() {
   const b = WORLD.bridge;
   const bridge = `<img class="prop bridge" draggable="false" src="assets/world/bridge.webp?v=${BUILD_ID}" alt="" style="left:${b.x - b.w / 2}px;top:${b.top}px;width:${b.w}px;height:${b.h}px;z-index:3">`;
   const found = new Set(save.found);
-  const spots = WORLD.spots.map((sp) => (found.has(sp.id) ? animalHTML(sp, false) : printsFor(sp) + spotBtnHTML(sp))).join("");
+  // v9: found animals walk in the parade (mounted in bindWorld), so only unfound tracks are drawn here
+  const spots = WORLD.spots.map((sp) => (found.has(sp.id) ? "" : printsFor(sp) + spotBtnHTML(sp))).join("");
+  const db = ARK.doorBox, inArk = !!save.boarded;
+  const ark = `<div class="ark-door ${inArk ? "shut" : ""}" style="left:${db.l}px;top:${db.t}px;width:${db.w}px;height:${db.h}px"></div>`
+    + ARK.lamps.map(([x, y], i) => `<i class="ark-lamp ${inArk ? "lit" : ""}" data-n="${i}" style="left:${x}px;top:${y}px"></i>`).join("")
+    + (inArk ? "" : `<div class="noah-at" id="noah" role="img" aria-label="Noah, waiting at the ark"><span class="aw"><img draggable="false" src="${fin("noah-stand.webp")}" alt=""></span></div>`);
   return `
     <div class="world2" id="world">
       <img class="ground" draggable="false" src="assets/world/world.webp?v=${BUILD_ID}" alt="A wide land: a meadow by the ark, an olive grove, a stream with a little bridge, rocky hills and a palm oasis." style="width:${WORLD.W}px;height:${WORLD.H}px">
-      ${bridge}${props}${spots}
+      ${bridge}${ark}${props}${spots}
       ${sprite(k, "buddy " + (k.kind === "bird" ? "bird" : ""), "buddy")}
       ${sprite(e, "hero", "hero", explorerById(e.id).name + (e.fallback ? " (stand-in art)" : ""))}
     </div>
@@ -853,13 +926,295 @@ function animalHTML(sp, pop) {
   const at = animalAt(sp), out = pop && REVEAL[sp.id];
   const move = out ? `;--fx:${(sp.x - at.x).toFixed(0)}px;--fy:${(sp.y - at.y).toFixed(0)}px` : "";
   return `<div class="animal-at ${pop ? "await" : ""}" data-enter="${out ? "stepout" : pop ? "pop" : ""}" data-id="${sp.id}" role="img" aria-label="${kd.name}" style="${animalBox(sp)}${move}">
-           <img draggable="false" src="${fin(sp.id + ".webp")}" alt=""><span class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></div>`;
+           <span class="aw"><img draggable="false" src="${fin(sp.id + ".webp")}" alt=""></span><span class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></div>`;
 }
 function spotBtnHTML(sp) {
   const d = depth(sp.y);
   return `<button class="spot-btn" data-act="spot" data-id="${sp.id}" aria-label="Tracks: walk here to look for an animal"
         style="left:${sp.x}px;top:${sp.y}px;width:max(${150 * d}px, var(--mins, 0px));height:max(${150 * d}px, var(--mins, 0px))"></button>`;
 }
+/* ---------- v9 parade: "bring them home" ----------
+   A find brings the animal's mate; the pair falls in line behind the explorer and the friend, on the
+   explorer's own trail (A* around water, like the friend). At the ark, Noah waits at the ramp; the pairs
+   walk up two and two, Noah goes in last, the door shuts, and Genesis 7:16 shows. */
+const ARK = {
+  goal: { x: 420, y: 395 },      // walk this close to start boarding
+  heroAt: { x: 540, y: 430 },    // where the explorer stands to watch
+  noah: { x: 372, y: 350 },      // Noah waits beside the foot of the ramp
+  foot: { x: 302, y: 352 },      // last walkable point before the ramp
+  rampLow: { x: 278, y: 262 }, door: { x: 243, y: 186 },
+  doorBox: { l: 229, t: 154, w: 28, h: 32 },
+  lamps: [[52, 166], [84, 170], [116, 172], [148, 172], [182, 170], [208, 168], [300, 168], [336, 164]]
+};
+const PARADE_CAP = 16;          // all eight pairs; measured smooth on a throttled phone profile (see tests)
+const LEAD_GAP = 190, LAT = 34;
+// how wide each animal is at full size (art height x aspect), so big pairs get more room in the line
+const BODY_W = (id) => (ANIMAL_H[id] || 180) / (1 - 2 * ART_PAD) * (ANIMAL_AR[id] || 450) / 560;
+function slotGap(slot) {   // trail distance (at depth 1) from the explorer back to pair number `slot`
+  let g = LEAD_GAP + BODY_W(save.found[0] || "ox") * 0.3;
+  for (let i = 1; i <= slot; i++) g += 0.42 * (BODY_W(save.found[i - 1]) + BODY_W(save.found[i])) + 18;
+  return g;
+}
+const ART_FACE = { ox: -1, sheep: -1, goat: -1, hart: -1, dove: 0, camel: -1, lion: 1, raven: -1 };   // which way each picture looks
+let parade = [];                // members: { id, mate, slot, side, x, y, px, py, face, dist, state, el, aw, ... }
+let ptrail = [];                // the explorer's trail for the line (never cut short like the friend's)
+let board = null;               // boarding timeline while it runs
+const noahW = { x: ARK.noah.x, y: ARK.noah.y, px: ARK.noah.x, py: ARK.noah.y, dist: 0, moving: false, face: 1, state: "wait", _w: 0 };
+function resetNoah() { Object.assign(noahW, { x: ARK.noah.x, y: ARK.noah.y, px: ARK.noah.x, py: ARK.noah.y, dist: 0, moving: false, going: false, face: 1, state: "wait", way: null, _w: 0 }); }
+let aStarBudget = 0;
+const NOAH_H = 265, NOAH_AR = 307 / 560, NOAH_PAD = 0;   // assets/final/noah-stand.webp is cropped tight
+function depthX(y) {            // keeps shrinking past the top of the field, up the ramp into the ark
+  if (y >= WORLD.yMin) return depth(y);
+  return WORLD.dMin * (0.55 + 0.45 * clamp((y - 180) / (WORLD.yMin - 180), 0, 1));
+}
+function allFound() { return save.found.length >= HUNT_ORDER.length; }
+function boxFor(id, x, y, mate) {
+  const d = depthX(y), vis = (ANIMAL_H[id] || 180) * d * (mate ? 0.92 : 1), full = vis / (1 - 2 * ART_PAD), w = full * (ANIMAL_AR[id] || 450) / 560;
+  return { w, h: full, top: y + full * ART_PAD };
+}
+function memberHTML(m, extra = "", style = "") {
+  const k = kindById(m.id), b = boxFor(m.id, m.x, m.y, m.mate);
+  return `<div class="animal-at walker ${extra}" data-id="${m.id}" ${m.mate ? 'data-mate="1"' : ""} role="img" aria-label="${k.name}${m.mate ? ", its mate" : ""}"
+    style="left:${m.x.toFixed(1)}px;top:${b.top.toFixed(1)}px;width:${b.w.toFixed(1)}px;height:${b.h.toFixed(1)}px;z-index:${Math.round(m.y)}${style}">
+    <span class="aw"><img draggable="false" src="${fin(m.id + ".webp")}" alt=""></span><span class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></div>`;
+}
+function newMember(id, mate, x, y, state) {
+  return { id, mate, slot: save.found.indexOf(id), side: mate ? 1 : -1, x, y, px: x, py: y, face: -1, dist: 0, moving: false, going: false, state, t: 0, el: null, aw: null, _w: 0 };
+}
+function freeNear(x, y, rad) {
+  for (let k = 0; k < 24; k++) {
+    const a = k * 2.399, r = rad * (0.4 + 0.6 * ((k % 6) / 5));
+    const nx = x + Math.cos(a) * r, ny = y + Math.sin(a) * r * 0.6;
+    if (!blocked(nx, ny)) return { x: nx, y: ny };
+  }
+  const c = nearestFree(Math.floor(x / CELL), Math.floor(y / CELL));
+  return c ? { x: (c[0] + 0.5) * CELL, y: (c[1] + 0.5) * CELL } : { x: hero.x, y: hero.y };
+}
+/* resume or re-render: every found pair is already in the line (or already in the ark) */
+function ensureParade() {
+  if (save.boarded) { parade = []; return; }
+  for (const id of save.found) {
+    if (parade.some((m) => m.id === id)) continue;
+    if (parade.length >= PARADE_CAP) break;
+    for (const mate of [false, true]) { const p = freeNear(hero.x - 60, hero.y, 140); parade.push(newMember(id, mate, p.x, p.y, "follow")); }
+  }
+  parade.forEach((m) => { m.slot = save.found.indexOf(m.id); });
+}
+function mountParade() {
+  if (!els || !els.world) return;
+  els.world.querySelectorAll(".animal-at.walker").forEach((n) => n.remove());
+  const html = parade.filter((m) => m.state !== "in").map((m) => memberHTML(m)).join("");
+  els.world.insertAdjacentHTML("beforeend", html);
+  for (const m of parade) {
+    m.el = els.world.querySelector(`.animal-at.walker[data-id="${m.id}"]${m.mate ? '[data-mate="1"]' : ":not([data-mate])"}`);
+    m.aw = m.el ? m.el.querySelector(".aw") : null; m._w = 0;
+  }
+}
+/* a new find: the found animal steps out (after its card closes), then its mate trots over */
+function joinParade(id) {
+  if (parade.some((m) => m.id === id) || parade.length >= PARADE_CAP) return;
+  const sp = WORLD.spots.find((s) => s.id === id), at = animalAt(sp);
+  const lead = newMember(id, false, at.x, at.y, "wait");
+  lead.t = save.reducedMotion ? 0 : 1.0;
+  // the mate comes from a little way off, on open ground away from the explorer
+  const away = Math.atan2(at.y - hero.y, at.x - hero.x), d = depth(at.y);
+  let mp = null;
+  for (let k = 0; k < 10 && !mp; k++) {
+    const a = away + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.55, r = 260 * d;
+    const x = at.x + Math.cos(a) * r, y = at.y + Math.sin(a) * r * 0.7;
+    if (!blocked(x, y) && los(x, y, at.x, at.y)) mp = { x, y };
+  }
+  if (!mp) mp = freeNear(at.x, at.y, 120);
+  const mate = newMember(id, true, mp.x, mp.y, "come");
+  parade.push(lead, mate);
+  // the leader's element is the one that just stepped out; the mate is new
+  const old = els && els.world.querySelector(`.animal-at[data-id="${id}"]:not(.walker)`);
+  if (old) { old.classList.add("walker"); lead.el = old; lead.aw = null; wrapImg(old, lead); }
+  if (els) { els.world.insertAdjacentHTML("beforeend", memberHTML(mate, save.reducedMotion ? "" : "pop")); mate.el = els.world.lastElementChild; mate.aw = mate.el.querySelector(".aw"); }
+  chime("call");
+}
+function wrapImg(el, m) {
+  const img = el.querySelector("img");
+  if (!img || img.parentElement.classList.contains("aw")) { m.aw = el.querySelector(".aw"); return; }
+  const aw = document.createElement("span"); aw.className = "aw"; img.replaceWith(aw); aw.appendChild(img); m.aw = aw;
+}
+function trailLen() { let L = 0; for (let i = ptrail.length - 1; i > 0; i--) L += hyp(ptrail[i].x - ptrail[i - 1].x, ptrail[i].y - ptrail[i - 1].y); return L; }
+function trailAt(need) {
+  for (let i = ptrail.length - 1; i > 0; i--) {
+    const a = ptrail[i], b = ptrail[i - 1], seg = hyp(a.x - b.x, a.y - b.y);
+    if (need <= seg) { const f = need / (seg || 1); return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, dx: (a.x - b.x) / (seg || 1), dy: (a.y - b.y) / (seg || 1) }; }
+    need -= seg;
+  }
+  return null;
+}
+function moveMember(m, tx, ty, dt, opts = {}) {
+  const d = depthX(m.y);
+  let gx = tx, gy = ty;
+  if (!opts.free && !los(m.x, m.y, tx, ty)) {
+    m.pAge = (m.pAge || 0) + dt;
+    const end = m.bpath && m.bpath.length ? m.bpath[m.bpath.length - 1] : null;
+    if ((!end || m.pAge > 0.5 || hyp(end.x - tx, end.y - ty) > 80) && aStarBudget > 0) { aStarBudget--; m.bpath = findPath(m.x, m.y, tx, ty) || []; m.pAge = 0; }
+    if (m.bpath) {
+      while (m.bpath.length > 1 && hyp(m.bpath[0].x - m.x, m.bpath[0].y - m.y) < 4) m.bpath.shift();
+      if (m.bpath.length) { gx = m.bpath[0].x; gy = m.bpath[0].y; }
+    }
+  } else m.bpath = null;
+  const dx = gx - m.x, dy = gy - m.y, dd = hyp(dx, dy);
+  if (!m.going && dd > (opts.start || 12) * d) m.going = true;
+  if (m.going && dd < (opts.start ? 0.2 : 3)) m.going = false;   // scripted walks go right to each point
+  let moved = 0;
+  if (m.going && dd > 0.1) {
+    const far = hyp(tx - m.x, ty - m.y);
+    const gait = opts.speed || (far > 300 * d ? 2.1 : far > 70 * d ? 1.6 : 1);
+    const v = 250 * d * gait * (dd < 20 * d ? 0.7 : 1);
+    const k = Math.min(dd, v * dt);
+    let nx = m.x + dx / dd * k, ny = m.y + dy / dd * k;
+    if (!opts.free && blocked(nx, ny) && !blocked(m.x, m.y)) { if (!blocked(nx, m.y)) ny = m.y; else if (!blocked(m.x, ny)) nx = m.x; else { nx = m.x; ny = m.y; } }
+    moved = hyp(nx - m.x, ny - m.y); m.x = nx; m.y = ny;
+    if (Math.abs(dx / dd) > 0.3) m.face = dx > 0 ? 1 : -1;
+  }
+  m.moving = moved > 0.02; m.dist += moved;
+  return dd;
+}
+function stepParade(dt) {
+  if (!parade.length && !board) return;
+  aStarBudget = 1;
+  const lc = ptrail[ptrail.length - 1];
+  if (!lc || hyp(hero.x - lc.x, hero.y - lc.y) > 6) { ptrail.push({ x: hero.x, y: hero.y }); if (ptrail.length > 420) ptrail.shift(); }
+  const dh = depth(hero.y), have = trailLen();
+  let joinedNow = false;
+  for (const m of parade) {
+    if (m.state === "in") continue;
+    if (m.state === "wait") { m.t -= dt; m.moving = false; if (m.t <= 0 && !parade.some((o) => o.id === m.id && o.mate && o.state === "come")) m.state = "follow"; continue; }
+    if (m.state === "come") {
+      const lead = parade.find((o) => o.id === m.id && !o.mate), d = depthX(lead.y);
+      const dd = moveMember(m, lead.x + 46 * d, lead.y + 6 * d, dt, { speed: 1.5 });
+      if (dd < 8 * d || (m.t += dt) > 6) { m.state = "follow"; if (lead.state === "wait") lead.t = Math.min(lead.t, 0.15); joinedNow = true; }
+      continue;
+    }
+    if (m.state === "board") { stepBoarder(m, dt); continue; }
+    // follow: a point on the explorer's trail, pairs side by side
+    const need = (m.gap || (m.gap = slotGap(m.slot))) * dh;
+    let p = need < have ? trailAt(need) : null;
+    if (!p) {   // the trail is still short (just started, or a jump): stand still, unless far from it
+      const o = ptrail[0];
+      if (!o || hyp(o.x - m.x, o.y - m.y) < 420 * depthX(m.y)) { m.moving = false; m.going = false; continue; }
+      const q = { x: o.x - m.slot * 34 * depth(o.y), y: o.y + m.side * 14 * depth(o.y) };
+      p = blocked(q.x, q.y) ? { x: o.x, y: o.y, dx: 1, dy: 0 } : { ...q, dx: 1, dy: 0 };
+    }
+    let tx = p.x, ty = p.y;
+    const ox = -p.dy * m.side * LAT * depth(p.y), oy = p.dx * m.side * LAT * depth(p.y) * 0.6;
+    if (!blocked(tx + ox, ty + oy) && los(tx, ty, tx + ox, ty + oy)) { tx += ox; ty += oy; }
+    if (hyp(tx - m.x, ty - m.y) > 1100) {   // far behind (a jump on the map): catch up out of sight
+      const q = freeNear(tx, ty, 40); m.x = m.px = q.x; m.y = m.py = q.y; m.going = false; continue;
+    }
+    moveMember(m, tx, ty, dt);
+  }
+  if (joinedNow && save.found.length === 1 && !allFound() && !board) say("parade-tip");
+  if (board) stepBoarding(dt);
+  else if (allFound() && !save.boarded && !modal && hyp(hero.x - ARK.goal.x, (hero.y - ARK.goal.y) * 1.3) < 230) startBoarding();
+}
+/* ---- boarding ---- */
+function startBoarding() {
+  board = { phase: "walk", t: 0, next: 0, lit: 0, gap: 0 };
+  keys.clear(); pendingFind = null;
+  path = findPath(hero.x, hero.y, ARK.heroAt.x, ARK.heroAt.y) || [];
+  const ph = $("#pan-hint"); if (ph) ph.remove();
+  say("at-ark");
+  if (els && els.noah) els.noah.classList.add("waving");
+}
+function boardRoute(m) {
+  // walk to the foot (grid path), then up the ramp side by side, then in at the door
+  const side = m.side, d = depthX(ARK.rampLow.y);
+  const foot = { x: ARK.foot.x + side * 16, y: ARK.foot.y + (m.mate ? 4 : 0) };
+  const via = findPath(m.x, m.y, foot.x, foot.y) || [foot];
+  return via.concat([{ x: ARK.rampLow.x + side * 9 * d * 2, y: ARK.rampLow.y, ramp: 1 }, { x: ARK.door.x + side * 4, y: ARK.door.y, ramp: 1 }]);
+}
+function stepBoarder(m, dt) {
+  const w = m.way[0];
+  if (!w) return;
+  const dd = moveMember(m, w.x, w.y, dt, { free: true, speed: w.ramp ? 1.25 : 2, start: 1 });
+  if (dd < 2.5) {
+    m.way.shift(); m.going = true;
+    if (!m.way.length) {
+      m.state = "in"; m.moving = false;
+      if (m.el) m.el.classList.add("gone");
+      const pairIn = parade.filter((o) => o.id === m.id).every((o) => o.state === "in");
+      if (pairIn) lightLamp();
+    }
+  }
+}
+function lightLamp() {
+  const n = board ? board.lit++ : 0;
+  const l = els && els.world.querySelector(`.ark-lamp[data-n="${n}"]`);
+  if (l) l.classList.add("lit");
+  chime("lamp");
+}
+function stepBoarding(dt) {
+  board.t += dt;
+  const B = board;
+  if (B.phase === "walk") {
+    if ((!path.length && B.t > 1.2) || B.t > 6) { B.phase = "pairs"; B.t = 0; B.next = 0; hero.face = -1; }
+    return;
+  }
+  if (B.phase === "pairs") {
+    const order = save.found.filter((id) => parade.some((m) => m.id === id));
+    const prev = order[B.next - 1];
+    const prevUp = !prev || parade.filter((m) => m.id === prev).every((m) => m.state === "in" || (m.way && m.way.length <= 2));
+    if (B.next < order.length && B.t > 0.4 && prevUp && B.t >= B.gap) {
+      const id = order[B.next++];
+      for (const m of parade.filter((o) => o.id === id)) { m.state = "board"; m.way = boardRoute(m); m.going = true; }
+      say("pair-in"); chime("pair");
+      B.t = 0; B.gap = 0.7;
+    }
+    if (B.next >= order.length && parade.every((m) => m.state === "in")) { B.phase = "noah"; B.t = 0; noahW.way = [{ x: ARK.rampLow.x, y: ARK.rampLow.y }, { x: ARK.door.x, y: ARK.door.y }]; noahW.state = "board"; say("noah-in"); if (els && els.noah) els.noah.classList.remove("waving"); }
+    return;
+  }
+  if (B.phase === "noah") {
+    if (B.t < 0.8) return;
+    const w = noahW.way[0];
+    if (w) {
+      const dd = moveMember(noahW, w.x, w.y, dt, { free: true, speed: 0.75, start: 1 });
+      if (dd < 2.5) noahW.way.shift();
+    } else if (noahW.state !== "in") {
+      noahW.state = "in"; noahW.moving = false;
+      if (els && els.noah) els.noah.classList.add("gone");
+      B.phase = "door"; B.t = 0;
+    }
+    return;
+  }
+  if (B.phase === "door") {
+    if (B.t > 0.5 && !B.shut) { B.shut = true; const d = els && els.world.querySelector(".ark-door"); if (d) d.classList.add("shut"); chime("door"); }
+    if (B.t > 1.7 && !B.verse) {
+      B.verse = true; say("verse-gen716");
+      save.boarded = true; persist();
+      const t = $("#hunt-tools"); if (t) t.innerHTML = toolsHTML();
+    }
+    if (B.t > 6.5 && !modal) { B.phase = "end"; chime("cheer"); openModal({ type: "done" }); speak("all-safe"); }
+  }
+}
+function placeWalker(m, isNoah) {
+  const el = m.el;
+  if (!el || m.state === "in") return;
+  const X = m.px + (m.x - m.px) * alpha, Y = m.py + (m.y - m.py) * alpha;
+  let b;
+  if (isNoah) { const d = depthX(Y), h = NOAH_H * d / (1 - 2 * NOAH_PAD); b = { w: h * NOAH_AR, h, top: Y + h * NOAH_PAD }; }
+  else b = boxFor(m.id, X, Y, m.mate);
+  if (Math.abs(b.w - m._w) > 0.4) { el.style.width = b.w.toFixed(1) + "px"; el.style.height = b.h.toFixed(1) + "px"; m._w = b.w; }
+  el.style.left = X.toFixed(1) + "px"; el.style.top = b.top.toFixed(1) + "px";
+  const z = String(Math.round(Y));
+  if (el.style.zIndex !== z) el.style.zIndex = z;
+  const aw = m.aw;
+  if (!aw) return;
+  const d = depthX(Y), bird = m.id === "dove" || m.id === "raven";
+  const ph = m.dist / ((bird ? 26 : 38) * d) * Math.PI;
+  const walk = m.moving && !save.reducedMotion;
+  const bob = walk ? Math.abs(Math.sin(ph)) * (bird ? 14 : 6) * d : 0, rot = walk ? Math.sin(ph) * (bird ? 2 : 3.5) : 0;
+  const art = isNoah ? 1 : (ART_FACE[m.id] === undefined ? -1 : ART_FACE[m.id]);
+  const flip = art === 0 ? 1 : (m.face > 0 ? 1 : -1) * art;
+  aw.style.transform = `translateY(${(-bob).toFixed(2)}px) rotate(${rot.toFixed(2)}deg) scaleX(${flip})`;
+}
+
 /* v8: a find updates only what changed (no world rebuild, no re-requested pictures) */
 function showFoundInWorld(id) {
   if (!els || !els.world) return;
@@ -886,6 +1241,7 @@ function wiggle(el) {
   setTimeout(() => el.classList.remove("wiggle"), 700);
 }
 function walkTo(x, y, findId = null) {
+  if (board && board.phase !== "end") return false;   // the explorer stands and watches the animals go in
   const p = findPath(hero.x, hero.y, x, y);
   path = p || [];
   if (p) fadePill();
@@ -908,12 +1264,16 @@ function bindWorld() {
     mmHero: $("#mm-hero"), mmView: $("#mm-view"), minimap: $("#minimap"),
     prints: [...stage.querySelectorAll(".print")],
     props: [...stage.querySelectorAll(".world2 .prop[data-i]")].map((el) => ({ el, p: WORLD.props[+el.dataset.i], tall: TALL.has(WORLD.props[+el.dataset.i].t), see: false })),
-    animals: [...stage.querySelectorAll(".animal-at")], hint: $("#pan-hint"), mmDim: false, frame: 0
+    animals: [...stage.querySelectorAll(".animal-at")], hint: $("#pan-hint"), mmDim: false, frame: 0, noah: $("#noah")
   };
+  noahW.el = els.noah; noahW.aw = els.noah ? els.noah.querySelector(".aw") : null; noahW._w = 0;
+  if (board && board.phase !== "end" && els.noah && noahW.state === "wait") els.noah.classList.add("waving");
+  ensureParade();
+  mountParade();
   els.printState = new Map();
   wrap.addEventListener("click", (e) => {
     if (modal || e.target.closest(".spot-btn") || e.target.closest(".minimap")) return;
-    const an = e.target.closest(".animal-at");
+    const an = e.target.closest(".animal-at, .noah-at");
     if (an) { wiggle(an); return; }
     const r = wrap.getBoundingClientRect();
     const x = cam.x + (e.clientX - r.left) / cam.s, y = cam.y + (e.clientY - r.top) / cam.s;
@@ -928,7 +1288,7 @@ function bindWorld() {
   measureWrap();
   for (const pr of els.props) { const im = pr.el; const setA = () => { pr.ar = (im.naturalWidth || 1) / (im.naturalHeight || 1); }; if (im.complete) setA(); else im.addEventListener("load", setA, { once: true }); }
   if (window.ResizeObserver) { els.ro = new ResizeObserver(() => { measureWrap(); els.mmRect = null; layoutCam(true); }); els.ro.observe(wrap); }
-  for (const who of [hero, buddy]) { who.px = who.x; who.py = who.y; }
+  for (const who of [hero, buddy, noahW, ...parade]) { who.px = who.x; who.py = who.y; }
   acc = 0; alpha = 1;
   layoutCam(true);
   draw();
@@ -944,7 +1304,8 @@ function showTapRing(t) {
 }
 function layoutCam(snap) {
   const w = view.w, h = view.h;
-  const hx = rx(hero), hy = ry(hero);
+  let hx = rx(hero), hy = ry(hero);
+  if (board && board.phase !== "end") { hx = Math.min(hx, 330); hy = Math.min(hy, 300); }   // frame the ark, the ramp and Noah
   // phones: 1.3x the field height; wide desktop windows zoom in so the world stays several screens wide
   cam.s = Math.min(Math.max(h * 1.3 / WORLD.H, w * 3.1 / WORLD.W), h * 2.6 / WORLD.H);
   const vw = w / cam.s, vh = h / cam.s;
@@ -976,6 +1337,8 @@ function tick(t) {
     let n = 0;
     while (acc >= STEP && n < 8) {
       hero.px = hero.x; hero.py = hero.y; buddy.px = buddy.x; buddy.py = buddy.y;
+      noahW.px = noahW.x; noahW.py = noahW.y;
+      for (const m of parade) { m.px = m.x; m.py = m.y; }
       step(STEP); acc -= STEP; n++;
       if (modal || screen !== "hunt" || !els) break;
     }
@@ -995,6 +1358,7 @@ function step(dt) {
   if (keys.has("right")) vx += 1;
   if (keys.has("up")) vy -= 1;
   if (keys.has("down")) vy += 1;
+  if (board && board.phase !== "end") { vx = 0; vy = 0; keys.clear(); }
   if (vx || vy) { path = []; pendingFind = null; const m = hyp(vx, vy); vx /= m; vy /= m; }
   else {
     while (path.length && hyp(path[0].x - hero.x, path[0].y - hero.y) < 5) path.shift();
@@ -1024,6 +1388,7 @@ function step(dt) {
   }
   if (pendingFind && !path.length) { const id = pendingFind; pendingFind = null; findSpot(id); return; }
   stepBuddy(dt);
+  stepParade(dt);
 }
 function stepBuddy(dt) {
   const rig = rigFor(save.sidekick || "pip", "pip");
@@ -1176,6 +1541,8 @@ function draw() {
   let lift = buddy.alt;
   if (buddy.hop > 0 && buddy.hop < 0.35) lift += Math.sin(buddy.hop / 0.35 * Math.PI) * 14;
   placeSprite(els.buddy, k, buddy, frameFor(k, buddy), lift);
+  for (const m of parade) placeWalker(m, false);
+  if (noahW.el && noahW.state !== "in") placeWalker(noahW, true);
   // tracks glow only when you are close (or the hint points at them)
   const near = (brave() ? 260 : 340), now = performance.now();
   litNear.clear();
@@ -1215,8 +1582,13 @@ function seeThrough(e, k) {
   const add = (x, y, rig) => { const d = depth(y), h = rig.hw * d; subs.push({ y, box: boxOf(x, y, h * rig.w / rig.h * 0.55, h * 0.9) }); };
   add(hero.x, hero.y, e);
   if (k.kind !== "bird" || buddy.alt < 4) add(buddy.x, buddy.y, k);
-  for (const sp of WORLD.spots) {
-    if (!save.found.includes(sp.id)) continue;
+  for (const m of parade) {
+    if (m.state === "in") continue;
+    const b = boxFor(m.id, m.x, m.y, m.mate);
+    subs.push({ y: m.y, box: boxOf(m.x, m.y, b.w * 0.8, b.h * (1 - 2 * ART_PAD)) });
+  }
+  for (const sp of WORLD.spots) {   // found animals past the parade cap still stand where they were found
+    if (!save.found.includes(sp.id) || parade.some((m) => m.id === sp.id)) continue;
     const at = animalAt(sp), d = depth(at.y), h = (ANIMAL_H[sp.id] || 180) * d, w = h * (ANIMAL_AR[sp.id] || 450) / 560 * 0.8;
     subs.push({ y: at.y, box: boxOf(at.x, at.y, w, h) });
   }
@@ -1253,6 +1625,8 @@ function nearestUnfound() {
 }
 function compassTarget() {
   if (modal) return null;
+  if (board || save.boarded) return null;
+  if (allFound()) return hyp(ARK.goal.x - hero.x, ARK.goal.y - hero.y) > 280 ? ARK.goal : null;   // lead them home
   const now = performance.now();
   let sp = null;
   if (hintSpot && now < hintUntil) sp = WORLD.spots.find((s) => s.id === hintSpot && !save.found.includes(s.id));
@@ -1263,14 +1637,14 @@ function compassTarget() {
   if (onTrail) return null;
   return { x: sp.trail[0], y: sp.trail[1] };
 }
-function worldHint(side) {
+/* v9: hint lines are fixed per area, so the narrator can read exactly what the caption says */
+function worldHint() {
+  if (save.boarded) return "all-safe";
   const sp = nearestUnfound();
-  if (!sp) return "You already found every kind in this hunt.";
+  if (!sp) return "hint-home";
   hintSpot = sp.id; hintUntil = performance.now() + 9000;
   const zone = [...WORLD.zones].reverse().find((z) => sp.trail[0] >= z.x) || WORLD.zones[0];
-  const dx = sp.trail[0] - hero.x;
-  const dir = Math.abs(dx) < 250 ? "close by" : dx > 0 ? "that way →" : "← that way";
-  return `${side.name} spotted tracks in ${zone.name}, ${dir}. Follow the arrow, then the glowing prints.`;
+  return HINT_ZONE(zone.name);
 }
 const KEYMAP = { ArrowLeft: "left", a: "left", A: "left", ArrowRight: "right", d: "right", D: "right",
   ArrowUp: "up", w: "up", W: "up", ArrowDown: "down", s: "down", S: "down" };
@@ -1299,13 +1673,25 @@ if (TEST) {
     setReduced: (v) => { save.reducedMotion = !!v; },  // test-only, not saved
     rigs: () => ({ hero: rigFor(save.explorer || "juni", "juni"), buddy: rigFor(save.sidekick || "pip", "pip") }),
     get hero() { return { ...hero }; }, get buddy() { return { ...buddy }; }, get cam() { return { ...cam }; },
-    place: (x, y) => { hero.x = x; hero.y = y; path = []; seedCrumbs(); buddy.x = x - 110; buddy.y = y; if (grid && blocked(buddy.x, buddy.y)) buddy.x = x; buddy.going = false; hero.px = hero.x; hero.py = hero.y; buddy.px = buddy.x; buddy.py = buddy.y; },
+    place: (x, y) => { hero.x = x; hero.y = y; path = []; seedCrumbs(); ptrail = [{ x, y }]; buddy.x = x - 110; buddy.y = y; if (grid && blocked(buddy.x, buddy.y)) buddy.x = x; buddy.going = false; hero.px = hero.x; hero.py = hero.y; buddy.px = buddy.x; buddy.py = buddy.y; },
     blocked: (x, y) => (grid ? blocked(x, y) : null), spots: () => WORLD.spots, world: () => ({ W: WORLD.W, H: WORLD.H, bridge: WORLD.bridge, props: WORLD.props }),
     walkTo: (x, y) => walkTo(x, y),
     animals: () => WORLD.spots.map((sp) => ({ id: sp.id, ...animalAt(sp), h: ANIMAL_H[sp.id] })),
     get gate() { return gateCode ? [...gateCode.want] : null; },
     get modal() { return modal ? modal.type : null; },
-    get crumbs() { return crumbs.length; }
+    get crumbs() { return crumbs.length; },
+    get parade() { return parade.map((m) => ({ id: m.id, mate: m.mate, state: m.state, slot: m.slot, x: m.x, y: m.y, moving: m.moving })); },
+    get board() { return board ? { phase: board.phase, lit: board.lit, next: board.next } : null; },
+    get noah() { return { x: noahW.x, y: noahW.y, state: noahW.state }; },
+    ark: () => JSON.parse(JSON.stringify(ARK)), cap: PARADE_CAP,
+    get caption() { return caption; },
+    get voice() { return voiceLog.slice(); },
+    lines: () => NARRATION.map((l) => ({ id: l.id, text: l.text, file: l.file, ready: l.ready })),
+    markReady: (id) => { if (LINE[id]) LINE[id].ready = true; },   // test-only: pretend a file was generated
+    say: (id) => say(id),
+    giveAll: () => { save.found = [...HUNT_ORDER]; persist(); caption = ""; go("hunt"); },   // test-only shortcut: every animal found
+    get trail() { return ptrail.length; },
+    rawParade: () => parade.map((m) => ({ id: m.id, mate: m.mate, state: m.state, x: m.x, y: m.y, going: m.going, way: m.way, moving: m.moving }))
   };
 }
 

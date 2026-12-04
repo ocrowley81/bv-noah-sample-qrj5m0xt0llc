@@ -1,5 +1,5 @@
 /* Bible Voyage · Noah sample data
-   Verses: exact KJV, verified 28 Nov 2026 on Bible Gateway (and 27 Nov 2026 in the build plan); v8 adds no new verse text.
+   Verses: exact KJV, verified 28 Nov 2026 on Bible Gateway (and 27 Nov 2026 in the build plan); v9 adds Genesis 7:16, checked 4 Dec 2026 on Bible Gateway.
    The 24-kind roster is a playable stand-in, not a list named in Genesis. */
 
 export const SAVE_KEY = "bible-voyage-noah-sample";
@@ -12,6 +12,10 @@ export const VERSES = {
   gen622: {
     ref: "Genesis 6:22",
     text: "Thus did Noah; according to all that God commanded him, so did he."
+  },
+  gen716: {
+    ref: "Genesis 7:16",
+    text: "And they that went in, went in male and female of all flesh, as God had commanded him: and the LORD shut him in."
   },
   gen72_3: {
     ref: "Genesis 7:2–3",
@@ -104,7 +108,8 @@ export const defaultSave = () => ({
   captions: true,
   reducedMotion: false,
   sound: true,
-  arrivalDone: false
+  arrivalDone: false,
+  boarded: false   // v9: the pairs and Noah are in the ark (the stamp comes next)
 });
 
 /* Cutout-rig sprite sheets (assets/walk/<id>.webp), Build v7: rows = side / front / back views,
