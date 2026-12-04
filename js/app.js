@@ -1,6 +1,6 @@
 import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
-  kindById, explorerById, sidekickById, defaultSave, RIGS, PLAN_FLAGS
+  kindById, explorerById, sidekickById, defaultSave, RIGS
 } from "./data.js?v=8";
 import { WORLD } from "./world-data.js?v=8";
 
@@ -318,11 +318,8 @@ function gateScreen() {
 
 function settingsScreen() {
   const v = VERSES.gen72_3, c = VERSES.gen614_16;
-  const rows = ROSTER.map((k) => {
-    const flag = PLAN_FLAGS[k.id];
-    return `<tr class="${k.inHunt ? "" : "dim"}${flag ? " flag" : ""}"><td>${k.name}${flag ? ` <span class="flag-mark" title="${flag}">⚑</span>` : ""}</td><td>${k.group}</td><td>${k.draft}</td><td>${k.verse}</td><td>${k.inHunt ? "Yes" : ""}</td></tr>`;
-  }).join("");
-  const flags = Object.entries(PLAN_FLAGS).map(([id, t]) => `<li><strong>${kindById(id).name}:</strong> ${t}</li>`).join("");
+  // Aaron, Dec 4: goats and pigs are fine as animals in the hunt and on the list; they are only kept off the playable cast
+  const rows = ROSTER.map((k) => `<tr class="${k.inHunt ? "" : "dim"}"><td>${k.name}</td><td>${k.group}</td><td>${k.draft}</td><td>${k.verse}</td><td>${k.inHunt ? "Yes" : ""}</td></tr>`).join("");
   return `
     <section class="screen settings">
       ${topbar("Grown-ups", "title")}
@@ -362,7 +359,6 @@ function settingsScreen() {
           <p class="ref">${v.ref} · King James Version</p>
           <blockquote>${v.text}</blockquote>
         </div>
-        <div class="plan-flags"><p><strong>⚑ For Aaron to decide (not changed yet):</strong></p><ul>${flags}</ul></div>
 
         <div class="btn-row">
           <button class="btn btn-ink" data-act="ask-clear">Clear save</button>

@@ -82,11 +82,6 @@ export const ROSTER = [
 ];
 
 /** Items that conflict with Aaron's Nov 27 plan. Listed for him in the grown-ups area; not changed. */
-export const PLAN_FLAGS = {
-  goat: "In this hunt, but the Nov 27 plan said to leave goats out. Not swapped yet: Aaron to decide.",
-  swine: "On the list, but the Nov 27 plan said to leave pigs out. Not removed yet: Aaron to decide."
-};
-
 export function kindById(id) {
   return ROSTER.find((k) => k.id === id);
 }
