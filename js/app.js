@@ -1195,11 +1195,16 @@ function stepBoarding(dt) {
   }
 }
 /* how far to lean the camera so a standing explorer can see her line of animals (never more than a quarter screen) */
-function lineBias(vw) {
+function lineBias(vw, hx) {
   let sx = 0, n = 0;
   for (const m of parade) if (m.state === "follow" && Math.abs(m.x - hero.x) < 900) { sx += m.x; n++; }
   if (n < 2) return 0;
-  return clamp((sx / n - hero.x) * 0.5, -vw * 0.25, vw * 0.25);
+  let b = clamp((sx / n - hero.x) * 0.5, -vw * 0.25, vw * 0.25);
+  // never lean a track the child can see now (or the ark) off the screen
+  const L0 = hx - vw / 2, keep = WORLD.spots.filter((sp) => !save.found.includes(sp.id)).map((sp) => sp.x);
+  if (allFound()) keep.push(ARK.foot.x);
+  for (const x of keep) if (x > L0 && x < L0 + vw) b = clamp(b, x + 70 - vw - L0, x - 70 - L0);
+  return b;
 }
 function placeWalker(m, isNoah) {
   const el = m.el;
@@ -1314,7 +1319,7 @@ function layoutCam(snap) {
   const w = view.w, h = view.h;
   let hx = rx(hero), hy = ry(hero);
   if (board && board.phase !== "end") { hx = Math.min(hx, 330); hy = Math.min(hy, 300); }   // frame the ark, the ramp and Noah
-  else if (parade.length && !hero.moving) hx += lineBias(w / Math.max(cam.s, 0.01));   // standing still: lean the view toward the line behind
+  else if (parade.length && !hero.moving) hx += lineBias(w / Math.max(cam.s, 0.01), hx);   // standing still: lean the view toward the line behind
   // phones: 1.3x the field height; wide desktop windows zoom in so the world stays several screens wide
   cam.s = Math.min(Math.max(h * 1.3 / WORLD.H, w * 3.1 / WORLD.W), h * 2.6 / WORLD.H);
   const vw = w / cam.s, vh = h / cam.s;
