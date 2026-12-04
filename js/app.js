@@ -950,7 +950,7 @@ const PARADE_CAP = 16;          // all eight pairs; measured smooth on a throttl
 const LEAD_GAP = 190, LAT = 34;
 /* v9.1: the walkers use the pets' rigs (assets/walk/<id>.webp, built by art/tools/rig4.py): real legs that step
    with the distance walked, side / front / back views, squash-turns, spring sway and breathing when they stop. */
-const RIG_IDLE_H = { ox: 300, sheep: 300, goat: 300, hart: 320, camel: 330, lion: 299, dove: 141, raven: 139 };   // idle pose height in sheet px
+const RIG_IDLE_H = { ox: 225, sheep: 225, goat: 226, hart: 240, camel: 248, lion: 225, dove: 105, raven: 104 };   // v9.3 sheets are 75% size   // idle pose height in sheet px
 const SIDE_AR = { ox: 0.95, sheep: 0.73, goat: 0.8, hart: 0.62, camel: 0.69, lion: 0.93, dove: 0.92, raven: 0.94 };   // side-view width / height
 const MATE_S = 0.92;
 const memberRigs = new Map();
@@ -1544,7 +1544,8 @@ function updatePose(who, vx, vy, moving, dt) {
   who.turn = Math.max(0, who.turn - dt);
 }
 const TURN_T = 0.16;
-function gaitCycle(rig, who) { return (rig.kind === "biped" ? 0.8 : 0.62) * rig.hw * (who.deep ? depthX : depth)(who.y) * (who.view === "side" ? 1 : 0.8); }
+// v9.3: rigs built with planted feet export `stride` (ground covered per cycle / cell height), so legs lock to distance and hooves don't skate
+function gaitCycle(rig, who) { return (rig.stride || (rig.kind === "biped" ? 0.8 : 0.62)) * rig.hw * (who.deep ? depthX : depth)(who.y) * (who.view === "side" ? 1 : 0.8); }
 // v7.2: legs advance by distance walked at the CURRENT depth, accumulated, so moving up/down the field never skates
 function advanceGait(rig, who, moved) { if (moved > 0) who.ph = (who.ph + moved / gaitCycle(rig, who)) % 1; }
 function idleCol(rig, who) {
