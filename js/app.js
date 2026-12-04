@@ -1112,7 +1112,7 @@ function stepParade(dt) {
   }
   if (joinedNow && save.found.length === 1 && !allFound() && !board) say("parade-tip");
   if (board) stepBoarding(dt);
-  else if (allFound() && !save.boarded && !modal && hyp(hero.x - ARK.goal.x, (hero.y - ARK.goal.y) * 1.3) < 230) startBoarding();
+  else if (allFound() && !save.boarded && !modal && ((hero.x - ARK.goal.x) / 260) ** 2 + ((hero.y - ARK.goal.y) / 110) ** 2 < 1) startBoarding();   // the grass in front of the ramp
 }
 /* ---- boarding ---- */
 function startBoarding() {
@@ -1165,16 +1165,16 @@ function stepBoarding(dt) {
       const id = order[B.next++];
       for (const m of parade.filter((o) => o.id === id)) { m.state = "board"; m.way = boardRoute(m); m.going = true; }
       say("pair-in"); chime("pair");
-      B.t = 0; B.gap = 0.7;
+      B.t = 0; B.gap = 0.45;
     }
     if (B.next >= order.length && parade.every((m) => m.state === "in")) { B.phase = "noah"; B.t = 0; noahW.way = [{ x: ARK.rampLow.x, y: ARK.rampLow.y }, { x: ARK.door.x, y: ARK.door.y }]; noahW.state = "board"; say("noah-in"); if (els && els.noah) els.noah.classList.remove("waving"); }
     return;
   }
   if (B.phase === "noah") {
-    if (B.t < 0.8) return;
+    if (B.t < 0.4) return;
     const w = noahW.way[0];
     if (w) {
-      const dd = moveMember(noahW, w.x, w.y, dt, { free: true, speed: 0.75, start: 1 });
+      const dd = moveMember(noahW, w.x, w.y, dt, { free: true, speed: 0.95, start: 1 });
       if (dd < 2.5) noahW.way.shift();
     } else if (noahW.state !== "in") {
       noahW.state = "in"; noahW.moving = false;
@@ -1190,8 +1190,16 @@ function stepBoarding(dt) {
       save.boarded = true; persist();
       const t = $("#hunt-tools"); if (t) t.innerHTML = toolsHTML();
     }
-    if (B.t > 6.5 && !modal) { B.phase = "end"; chime("cheer"); openModal({ type: "done" }); speak("all-safe"); }
+    // let the verse finish first when the narrator reads it
+    if (B.t > 5 && !modal && (!voiceSrc || B.t > 14)) { B.phase = "end"; chime("cheer"); openModal({ type: "done" }); speak("all-safe"); }
   }
+}
+/* how far to lean the camera so a standing explorer can see her line of animals (never more than a quarter screen) */
+function lineBias(vw) {
+  let sx = 0, n = 0;
+  for (const m of parade) if (m.state === "follow" && Math.abs(m.x - hero.x) < 900) { sx += m.x; n++; }
+  if (n < 2) return 0;
+  return clamp((sx / n - hero.x) * 0.5, -vw * 0.25, vw * 0.25);
 }
 function placeWalker(m, isNoah) {
   const el = m.el;
@@ -1306,6 +1314,7 @@ function layoutCam(snap) {
   const w = view.w, h = view.h;
   let hx = rx(hero), hy = ry(hero);
   if (board && board.phase !== "end") { hx = Math.min(hx, 330); hy = Math.min(hy, 300); }   // frame the ark, the ramp and Noah
+  else if (parade.length && !hero.moving) hx += lineBias(w / Math.max(cam.s, 0.01));   // standing still: lean the view toward the line behind
   // phones: 1.3x the field height; wide desktop windows zoom in so the world stays several screens wide
   cam.s = Math.min(Math.max(h * 1.3 / WORLD.H, w * 3.1 / WORLD.W), h * 2.6 / WORLD.H);
   const vw = w / cam.s, vh = h / cam.s;
