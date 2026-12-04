@@ -1127,3 +1127,15 @@ img { max-width: 100%; display: block; }
 .modal.done .verse-card.small { margin: 6px auto 4px; max-width: 420px; text-align: left; }
 .modal.done .verse-card.small blockquote { font-size: .98rem; }
 @media (max-height: 500px) and (orientation: landscape) { .modal.done .verse-card.small blockquote { font-size: .82rem; } .modal.done .verse-card.small { margin: 2px auto; padding: 6px 10px; } }
+/* v9.1: parade animals are walk rigs like the pet (the inline transform carries face, squash-turn and breathing;
+   the tap wiggle uses the separate rotate/translate properties so it never fights it) */
+.animal-at.walker.sprite { pointer-events: auto; cursor: pointer; filter: drop-shadow(0 6px 4px rgba(40,24,8,.3)); }
+.animal-at.walker.sprite.bird { filter: drop-shadow(0 5px 3px rgba(40,24,8,.24)); }
+.animal-at.walker.sprite .sparkles { pointer-events: none; }
+.animal-at.walker.wiggle { animation: wig91 .6s ease-in-out both; }
+@keyframes wig91 { 0%,100% { rotate: 0deg; translate: 0 0; } 20% { rotate: -7deg; translate: 0 -6px; } 45% { rotate: 6deg; translate: 0 0; } 70% { rotate: -4deg; translate: 0 -3px; } }
+.animal-at.walker.fadein { animation: wfade .4s ease-out both; }
+@keyframes wfade { from { opacity: 0; } to { opacity: 1; } }
+.animal-at.handoff { opacity: 0; transition: opacity .4s ease; pointer-events: none; }
+.reduced .animal-at.walker, .reduced .animal-at.walker.wiggle { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .animal-at.walker, .animal-at.walker.wiggle { animation: none !important; } }

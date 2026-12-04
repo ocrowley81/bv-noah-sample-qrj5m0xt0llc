@@ -1,12 +1,12 @@
 import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
   kindById, explorerById, sidekickById, defaultSave, RIGS
-} from "./data.js?v=9";
-import { WORLD } from "./world-data.js?v=9";
-import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=9";
+} from "./data.js?v=9.1";
+import { WORLD } from "./world-data.js?v=9.1";
+import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=9.1";
 
-const BUILD_ID = "9";
-const BUILD_LABEL = "Build v9 · Dec 4, 2026";
+const BUILD_ID = "9.1";
+const BUILD_LABEL = "Build v9.1 · Dec 4, 2026";
 /* Test-only route: the regression scripts open the game with ?test=1 to get a read-only hook.
    Normal players never get window.__bvDebug. Nothing is sent anywhere either way. */
 const TEST = new URLSearchParams(location.search).has("test");
@@ -948,14 +948,29 @@ const ARK = {
 };
 const PARADE_CAP = 16;          // all eight pairs; measured smooth on a throttled phone profile (see tests)
 const LEAD_GAP = 190, LAT = 34;
-// how wide each animal is at full size (art height x aspect), so big pairs get more room in the line
-const BODY_W = (id) => (ANIMAL_H[id] || 180) / (1 - 2 * ART_PAD) * (ANIMAL_AR[id] || 450) / 560;
+/* v9.1: the walkers use the pets' rigs (assets/walk/<id>.webp, built by art/tools/rig4.py): real legs that step
+   with the distance walked, side / front / back views, squash-turns, spring sway and breathing when they stop. */
+const RIG_IDLE_H = { ox: 300, sheep: 300, goat: 300, hart: 320, camel: 330, lion: 299, dove: 141, raven: 139 };   // idle pose height in sheet px
+const SIDE_AR = { ox: 0.95, sheep: 0.73, goat: 0.8, hart: 0.62, camel: 0.69, lion: 0.93, dove: 0.92, raven: 0.94 };   // side-view width / height
+const MATE_S = 0.92;
+const memberRigs = new Map();
+function memberRig(id, mate) {   // the animal's walk rig, scaled so it stands as tall as its picture did
+  const key = id + (mate ? "*" : "");
+  if (!memberRigs.has(key)) {
+    const r = RIGS[id];
+    memberRigs.set(key, r ? { ...r, id, hw: (ANIMAL_H[id] || 180) * (mate ? MATE_S : 1) * r.h / (RIG_IDLE_H[id] || r.h * 0.94) } : null);
+  }
+  return memberRigs.get(key);
+}
+// how wide each animal is from the side at full size, so big pairs get more room in the line
+const BODY_W = (id) => (ANIMAL_H[id] || 180) * (SIDE_AR[id] || 0.8);
+const STAGGER = (id) => 0.45 * BODY_W(id);   // the mate walks this far behind its partner (and to one side), so a big pair never stacks into one
+const LAT_OF = (id) => LAT + 0.18 * BODY_W(id);
 function slotGap(slot) {   // trail distance (at depth 1) from the explorer back to pair number `slot`
   let g = LEAD_GAP + BODY_W(save.found[0] || "ox") * 0.3;
-  for (let i = 1; i <= slot; i++) g += 0.42 * (BODY_W(save.found[i - 1]) + BODY_W(save.found[i])) + 18;
+  for (let i = 1; i <= slot; i++) g += 0.5 * (BODY_W(save.found[i - 1]) + BODY_W(save.found[i])) + STAGGER(save.found[i - 1]) + 22;
   return g;
 }
-const ART_FACE = { ox: -1, sheep: -1, goat: -1, hart: -1, dove: 0, camel: -1, lion: 1, raven: -1 };   // which way each picture looks
 let parade = [];                // members: { id, mate, slot, side, x, y, px, py, face, dist, state, el, aw, ... }
 let ptrail = [];                // the explorer's trail for the line (never cut short like the friend's)
 let board = null;               // boarding timeline while it runs
@@ -973,13 +988,13 @@ function boxFor(id, x, y, mate) {
   return { w, h: full, top: y + full * ART_PAD };
 }
 function memberHTML(m, extra = "", style = "") {
-  const k = kindById(m.id), b = boxFor(m.id, m.x, m.y, m.mate);
-  return `<div class="animal-at walker ${extra}" data-id="${m.id}" ${m.mate ? 'data-mate="1"' : ""} role="img" aria-label="${k.name}${m.mate ? ", its mate" : ""}"
-    style="left:${m.x.toFixed(1)}px;top:${b.top.toFixed(1)}px;width:${b.w.toFixed(1)}px;height:${b.h.toFixed(1)}px;z-index:${Math.round(m.y)}${style}">
-    <span class="aw"><img draggable="false" src="${fin(m.id + ".webp")}" alt=""></span><span class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></div>`;
+  const k = kindById(m.id), r = m.rig;
+  return `<div class="sprite animal-at walker ${r.kind === "bird" ? "bird" : ""} ${extra}" data-id="${m.id}" ${m.mate ? 'data-mate="1"' : ""} role="img" aria-label="${k.name}${m.mate ? ", its mate" : ""}"
+    style="background-image:url(assets/walk/${r.file}?v=${BUILD_ID});background-size:${r.cols * 100}% ${r.rows * 100}%;z-index:${Math.round(m.y)}${style}"><span class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span></div>`;
 }
 function newMember(id, mate, x, y, state) {
-  return { id, mate, slot: save.found.indexOf(id), side: mate ? 1 : -1, x, y, px: x, py: y, face: -1, dist: 0, moving: false, going: false, state, t: 0, el: null, aw: null, _w: 0 };
+  return { ...newPose(), id, mate, slot: save.found.indexOf(id), side: mate ? 1 : -1, x, y, px: x, py: y, face: -1, dist: 0, moving: false, going: false, state, t: 0, el: null, _w: 0,
+    rig: memberRig(id, mate), deep: true, alt: 0, vx: 0, vy: 0 };
 }
 function freeNear(x, y, rad) {
   for (let k = 0; k < 24; k++) {
@@ -1007,7 +1022,7 @@ function mountParade() {
   els.world.insertAdjacentHTML("beforeend", html);
   for (const m of parade) {
     m.el = els.world.querySelector(`.animal-at.walker[data-id="${m.id}"]${m.mate ? '[data-mate="1"]' : ":not([data-mate])"}`);
-    m.aw = m.el ? m.el.querySelector(".aw") : null; m._w = 0;
+    m._w = 0; if (m.el) placeMember(m);
   }
 }
 /* a new find: the found animal steps out (after its card closes), then its mate trots over */
@@ -1026,17 +1041,17 @@ function joinParade(id) {
   }
   if (!mp) mp = freeNear(at.x, at.y, 120);
   const mate = newMember(id, true, mp.x, mp.y, "come");
+  lead.face = hero.x > at.x ? 1 : -1; mate.face = at.x > mp.x ? 1 : -1;
   parade.push(lead, mate);
-  // the leader's element is the one that just stepped out; the mate is new
+  // v9.1: the found picture hands over to the walking rig (a quick cross-fade), and the mate trots in
   const old = els && els.world.querySelector(`.animal-at[data-id="${id}"]:not(.walker)`);
-  if (old) { old.classList.add("walker"); lead.el = old; lead.aw = null; wrapImg(old, lead); }
-  if (els) { els.world.insertAdjacentHTML("beforeend", memberHTML(mate, save.reducedMotion ? "" : "pop")); mate.el = els.world.lastElementChild; mate.aw = mate.el.querySelector(".aw"); }
+  if (els) {
+    const fx = save.reducedMotion ? "" : "fadein";
+    els.world.insertAdjacentHTML("beforeend", memberHTML(lead, fx)); lead.el = els.world.lastElementChild; placeMember(lead);
+    els.world.insertAdjacentHTML("beforeend", memberHTML(mate, fx)); mate.el = els.world.lastElementChild; placeMember(mate);
+  }
+  if (old) { old.classList.add("handoff"); setTimeout(() => { old.remove(); if (els) els.animals = [...els.world.querySelectorAll(".animal-at")]; }, save.reducedMotion ? 0 : 420); }
   chime("call");
-}
-function wrapImg(el, m) {
-  const img = el.querySelector("img");
-  if (!img || img.parentElement.classList.contains("aw")) { m.aw = el.querySelector(".aw"); return; }
-  const aw = document.createElement("span"); aw.className = "aw"; img.replaceWith(aw); aw.appendChild(img); m.aw = aw;
 }
 function trailLen() { let L = 0; for (let i = ptrail.length - 1; i > 0; i--) L += hyp(ptrail[i].x - ptrail[i - 1].x, ptrail[i].y - ptrail[i - 1].y); return L; }
 function trailAt(need) {
@@ -1070,10 +1085,13 @@ function moveMember(m, tx, ty, dt, opts = {}) {
     const k = Math.min(dd, v * dt);
     let nx = m.x + dx / dd * k, ny = m.y + dy / dd * k;
     if (!opts.free && blocked(nx, ny) && !blocked(m.x, m.y)) { if (!blocked(nx, m.y)) ny = m.y; else if (!blocked(m.x, ny)) nx = m.x; else { nx = m.x; ny = m.y; } }
-    moved = hyp(nx - m.x, ny - m.y); m.x = nx; m.y = ny;
+    moved = hyp(nx - m.x, ny - m.y);
+    if (moved > 0.02) { m.vx = (nx - m.x) / moved; m.vy = (ny - m.y) / moved; }
+    m.x = nx; m.y = ny;
     if (Math.abs(dx / dd) > 0.3) m.face = dx > 0 ? 1 : -1;
   }
   m.moving = moved > 0.02; m.dist += moved;
+  if (m.rig) advanceGait(m.rig, m, moved);
   return dd;
 }
 function stepParade(dt) {
@@ -1085,6 +1103,7 @@ function stepParade(dt) {
   let joinedNow = false;
   for (const m of parade) {
     if (m.state === "in") continue;
+    m.vx = 0; m.vy = 0;
     if (m.state === "wait") { m.t -= dt; m.moving = false; if (m.t <= 0 && !parade.some((o) => o.id === m.id && o.mate && o.state === "come")) m.state = "follow"; continue; }
     if (m.state === "come") {
       const lead = parade.find((o) => o.id === m.id && !o.mate), d = depthX(lead.y);
@@ -1094,7 +1113,7 @@ function stepParade(dt) {
     }
     if (m.state === "board") { stepBoarder(m, dt); continue; }
     // follow: a point on the explorer's trail, pairs side by side
-    const need = (m.gap || (m.gap = slotGap(m.slot))) * dh;
+    const need = (m.gap || (m.gap = slotGap(m.slot) + (m.mate ? STAGGER(m.id) : 0))) * dh;
     let p = need < have ? trailAt(need) : null;
     if (!p) {   // the trail is still short (just started, or a jump): stand still, unless far from it
       const o = ptrail[0];
@@ -1103,12 +1122,21 @@ function stepParade(dt) {
       p = blocked(q.x, q.y) ? { x: o.x, y: o.y, dx: 1, dy: 0 } : { ...q, dx: 1, dy: 0 };
     }
     let tx = p.x, ty = p.y;
-    const ox = -p.dy * m.side * LAT * depth(p.y), oy = p.dx * m.side * LAT * depth(p.y) * 0.6;
+    const lat = LAT_OF(m.id) * depth(p.y), ox = -p.dy * m.side * lat, oy = p.dx * m.side * lat * 0.6;
     if (!blocked(tx + ox, ty + oy) && los(tx, ty, tx + ox, ty + oy)) { tx += ox; ty += oy; }
     if (hyp(tx - m.x, ty - m.y) > 1100) {   // far behind (a jump on the map): catch up out of sight
       const q = freeNear(tx, ty, 40); m.x = m.px = q.x; m.y = m.py = q.y; m.going = false; continue;
     }
     moveMember(m, tx, ty, dt);
+  }
+  // v9.1: every walker runs the pet's pose code (view with hysteresis, squash-turn, spring sway when it stops)
+  for (const m of parade) {
+    if (m.state === "in") continue;
+    updatePose(m, m.vx, m.vy, m.moving, dt);
+    if (m.rig && m.rig.kind === "bird") {   // the birds fly low while the line walks, like a bird friend
+      const want = m.moving ? 46 * depthX(m.y) : 0;
+      m.alt += (want - m.alt) * (1 - Math.pow(0.02, dt));
+    }
   }
   if (joinedNow && save.found.length === 1 && !allFound() && !board) say("parade-tip");
   if (board) stepBoarding(dt);
@@ -1206,6 +1234,10 @@ function lineBias(vw, hx) {
   for (const x of keep) if (x > L0 && x < L0 + vw) b = clamp(b, x + 70 - vw - L0, x - 70 - L0);
   return b;
 }
+function placeMember(m) {
+  if (!m.el || m.state === "in" || !m.rig) return;
+  placeSprite(m.el, m.rig, m, frameFor(m.rig, m), m.alt || 0);
+}
 function placeWalker(m, isNoah) {
   const el = m.el;
   if (!el || m.state === "in") return;
@@ -1223,7 +1255,7 @@ function placeWalker(m, isNoah) {
   const ph = m.dist / ((bird ? 26 : 38) * d) * Math.PI;
   const walk = m.moving && !save.reducedMotion;
   const bob = walk ? Math.abs(Math.sin(ph)) * (bird ? 14 : 6) * d : 0, rot = walk ? Math.sin(ph) * (bird ? 2 : 3.5) : 0;
-  const art = isNoah ? 1 : (ART_FACE[m.id] === undefined ? -1 : ART_FACE[m.id]);
+  const art = 1;   // only Noah still uses the picture walker (his cut-out looks right)
   const flip = art === 0 ? 1 : (m.face > 0 ? 1 : -1) * art;
   aw.style.transform = `translateY(${(-bob).toFixed(2)}px) rotate(${rot.toFixed(2)}deg) scaleX(${flip})`;
 }
@@ -1512,7 +1544,7 @@ function updatePose(who, vx, vy, moving, dt) {
   who.turn = Math.max(0, who.turn - dt);
 }
 const TURN_T = 0.16;
-function gaitCycle(rig, who) { return (rig.kind === "biped" ? 0.8 : 0.62) * rig.hw * depth(who.y) * (who.view === "side" ? 1 : 0.8); }
+function gaitCycle(rig, who) { return (rig.kind === "biped" ? 0.8 : 0.62) * rig.hw * (who.deep ? depthX : depth)(who.y) * (who.view === "side" ? 1 : 0.8); }
 // v7.2: legs advance by distance walked at the CURRENT depth, accumulated, so moving up/down the field never skates
 function advanceGait(rig, who, moved) { if (moved > 0) who.ph = (who.ph + moved / gaitCycle(rig, who)) % 1; }
 function idleCol(rig, who) {
@@ -1531,7 +1563,7 @@ function frameFor(rig, who) {
 }
 function placeSprite(el, rig, who, frame, lift = 0) {
   const X = rx(who), Y = ry(who);
-  const d = depth(Y), h = rig.hw * d, w = h * rig.w / rig.h;
+  const d = (who.deep ? depthX : depth)(Y), h = rig.hw * d, w = h * rig.w / rig.h;
   const row = Math.min(rig.rows - 1, VIEW_ROW[who.view] || 0);
   who.col = frame; who.row = row;
   if (el._w !== w) { el.style.width = w + "px"; el.style.height = h + "px"; el._w = w; }
@@ -1545,7 +1577,7 @@ function placeSprite(el, rig, who, frame, lift = 0) {
   const breathe = !who.moving && !save.reducedMotion && lift < 4 ? 1 + 0.012 * Math.sin(who.idleT * 2 * Math.PI / 3.2) : 1;
   const tq = who.turn > 0 ? 1 - 0.2 * Math.sin((1 - who.turn / TURN_T) * Math.PI) : 1;
   el.style.transform = `scale(${((row === 0 ? who.face : 1) * tq).toFixed(4)}, ${breathe.toFixed(4)})`;
-  if (!el._to) { el.style.transformOrigin = `${rig.ax * 100}% ${rig.ay * 100}%`; el._to = 1; }
+  if (el._to !== rig.file) { el.style.transformOrigin = `${rig.ax * 100}% ${rig.ay * 100}%`; el._to = rig.file; }
 }
 function draw() {
   if (!els) return;
@@ -1555,7 +1587,7 @@ function draw() {
   let lift = buddy.alt;
   if (buddy.hop > 0 && buddy.hop < 0.35) lift += Math.sin(buddy.hop / 0.35 * Math.PI) * 14;
   placeSprite(els.buddy, k, buddy, frameFor(k, buddy), lift);
-  for (const m of parade) placeWalker(m, false);
+  for (const m of parade) placeMember(m);
   if (noahW.el && noahW.state !== "in") placeWalker(noahW, true);
   // tracks glow only when you are close (or the hint points at them)
   const near = (brave() ? 260 : 340), now = performance.now();
@@ -1694,7 +1726,7 @@ if (TEST) {
     get gate() { return gateCode ? [...gateCode.want] : null; },
     get modal() { return modal ? modal.type : null; },
     get crumbs() { return crumbs.length; },
-    get parade() { return parade.map((m) => ({ id: m.id, mate: m.mate, state: m.state, slot: m.slot, x: m.x, y: m.y, moving: m.moving })); },
+    get parade() { return parade.map((m) => ({ id: m.id, mate: m.mate, state: m.state, slot: m.slot, x: m.x, y: m.y, moving: m.moving, view: m.view, face: m.face, col: m.col, row: m.row, ph: m.ph, dist: m.dist, alt: m.alt, vx: m.vx, vy: m.vy, turn: m.turn, sw: m.sw, kind: m.rig && m.rig.kind, file: m.rig && m.rig.file, hw: m.rig && m.rig.hw, walkN: m.rig && m.rig.walkN, frac: m.rig && (RIG_IDLE_H[m.id] || m.rig.h) / m.rig.h })); },
     get board() { return board ? { phase: board.phase, lit: board.lit, next: board.next } : null; },
     get noah() { return { x: noahW.x, y: noahW.y, state: noahW.state }; },
     ark: () => JSON.parse(JSON.stringify(ARK)), cap: PARADE_CAP,
@@ -1705,6 +1737,13 @@ if (TEST) {
     say: (id) => say(id),
     giveAll: () => { save.found = [...HUNT_ORDER]; persist(); caption = ""; go("hunt"); },   // test-only shortcut: every animal found
     get trail() { return ptrail.length; },
+    lineAt: () => parade.map((m) => {   // test-only: how far back along the explorer's trail each walker is
+      let best = 1e9, at = 0, acc = 0;
+      for (let i = ptrail.length - 1; i > 0; i--) { const a = ptrail[i], b = ptrail[i - 1], sx = b.x - a.x, sy = b.y - a.y, L = hyp(sx, sy) || 1;
+        const t = clamp(((m.x - a.x) * sx + (m.y - a.y) * sy) / (L * L), 0, 1), dd = hyp(a.x + sx * t - m.x, a.y + sy * t - m.y);
+        if (dd < best) { best = dd; at = acc + t * L; } acc += L; }
+      return { id: m.id, mate: m.mate, slot: m.slot, at, off: best };
+    }),
     rawParade: () => parade.map((m) => ({ id: m.id, mate: m.mate, state: m.state, x: m.x, y: m.y, going: m.going, way: m.way, moving: m.moving }))
   };
 }
