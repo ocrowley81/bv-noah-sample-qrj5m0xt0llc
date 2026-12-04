@@ -2,7 +2,7 @@
    - everything the game shows is saved on the first visit (walk sheets right after the rest),
    - saved files are served first (the build number in the cache name keeps them fresh),
    - the page itself and version.json still check the network first, so a new build shows up. */
-const CACHE = "bv-noah-sample-v9";
+const CACHE = "bv-noah-sample-v9.1";
 const CORE = [
  "./",
  "./index.html",
@@ -69,17 +69,25 @@ const WALK = [
  "./assets/walk/asher.webp",
  "./assets/walk/bo.webp",
  "./assets/walk/caleb.webp",
+ "./assets/walk/camel.webp",
  "./assets/walk/clara.webp",
  "./assets/walk/clover.webp",
+ "./assets/walk/dove.webp",
  "./assets/walk/eden.webp",
  "./assets/walk/ezra.webp",
+ "./assets/walk/goat.webp",
+ "./assets/walk/hart.webp",
  "./assets/walk/jasper.webp",
  "./assets/walk/juni.webp",
+ "./assets/walk/lion.webp",
  "./assets/walk/mia.webp",
  "./assets/walk/micah.webp",
  "./assets/walk/olive.webp",
+ "./assets/walk/ox.webp",
  "./assets/walk/penny.webp",
- "./assets/walk/pip.webp"
+ "./assets/walk/pip.webp",
+ "./assets/walk/raven.webp",
+ "./assets/walk/sheep.webp"
 ];
 /* narrator lines (assets/voice/*.mp3): saved when present; a line not generated yet is simply skipped */
 const VOICE = [];

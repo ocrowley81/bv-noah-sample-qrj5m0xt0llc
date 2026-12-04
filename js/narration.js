@@ -7,8 +7,8 @@
      ready – false until the ElevenLabs file is generated and checked; the game stays silent for that line
    Scripture is exact KJV. Everything else is warm, simple wording for ages 4–10.
    The full script for review lives in /workspace/bible-voyage/narration-script.md. */
-import { VERSES, ROSTER, HUNT_ORDER } from "./data.js?v=9";
-import { WORLD } from "./world-data.js?v=9";
+import { VERSES, ROSTER, HUNT_ORDER } from "./data.js?v=9.1";
+import { WORLD } from "./world-data.js?v=9.1";
 
 const L = (id, text, speak, scene) => ({ id, text, speak: speak || text, file: `assets/voice/${id}.mp3`, ready: false, scene });
 const ref = (r) => r.replace(/^Genesis (\d+):(\d+)$/, (_, c, v) => `Genesis ${NUM[c] || c}, verse ${NUM[v] || v}.`);
