@@ -2,7 +2,7 @@
    - everything the game shows is saved on the first visit (walk sheets right after the rest),
    - saved files are served first (the build number in the cache name keeps them fresh),
    - the page itself and version.json still check the network first, so a new build shows up. */
-const CACHE = "bv-noah-sample-v9.3";
+const CACHE = "bv-noah-sample-v9.4";
 const CORE = [
  "./",
  "./index.html",
@@ -91,7 +91,37 @@ const WALK = [
  "./assets/walk/sheep.webp"
 ];
 /* narrator lines (assets/voice/*.mp3): saved when present; a line not generated yet is simply skipped */
-const VOICE = [];
+const VOICE = [
+ "./assets/voice/story-intro.mp3",
+ "./assets/voice/verse-gen622.mp3",
+ "./assets/voice/hunt-start-tap.mp3",
+ "./assets/voice/hunt-start-click.mp3",
+ "./assets/voice/welcome-back.mp3",
+ "./assets/voice/hint-meadow-by-the-ark.mp3",
+ "./assets/voice/hint-olive-grove.mp3",
+ "./assets/voice/hint-stream.mp3",
+ "./assets/voice/hint-rocky-hills.mp3",
+ "./assets/voice/hint-palm-oasis.mp3",
+ "./assets/voice/find-ox.mp3",
+ "./assets/voice/find-sheep.mp3",
+ "./assets/voice/find-goat.mp3",
+ "./assets/voice/find-hart.mp3",
+ "./assets/voice/find-dove.mp3",
+ "./assets/voice/find-camel.mp3",
+ "./assets/voice/find-lion.mp3",
+ "./assets/voice/find-raven.mp3",
+ "./assets/voice/brave-fowl.mp3",
+ "./assets/voice/mate-joins.mp3",
+ "./assets/voice/parade-tip.mp3",
+ "./assets/voice/all-found.mp3",
+ "./assets/voice/hint-home.mp3",
+ "./assets/voice/at-ark.mp3",
+ "./assets/voice/pair-in.mp3",
+ "./assets/voice/noah-in.mp3",
+ "./assets/voice/verse-gen716.mp3",
+ "./assets/voice/all-safe.mp3",
+ "./assets/voice/stamp.mp3"
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
@@ -133,4 +163,3 @@ self.addEventListener("fetch", (event) => {
     })))
   );
 });
-// rev 6: door-fade fix (refreshes the v9.3 cache for anyone who loaded it before)

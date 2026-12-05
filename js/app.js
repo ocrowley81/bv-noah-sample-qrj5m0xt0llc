@@ -1,12 +1,12 @@
 import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
   kindById, explorerById, sidekickById, defaultSave, RIGS
-} from "./data.js?v=9.3";
-import { WORLD } from "./world-data.js?v=9.3";
-import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=9.3";
+} from "./data.js?v=9.4";
+import { WORLD } from "./world-data.js?v=9.4";
+import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=9.4";
 
-const BUILD_ID = "9.3";
-const BUILD_LABEL = "Build v9.3 · Dec 4, 2026";
+const BUILD_ID = "9.4";
+const BUILD_LABEL = "Build v9.4 · Dec 4, 2026";
 /* Test-only route: the regression scripts open the game with ?test=1 to get a read-only hook.
    Normal players never get window.__bvDebug. Nothing is sent anywhere either way. */
 const TEST = new URLSearchParams(location.search).has("test");
@@ -1841,6 +1841,7 @@ if (TEST) {
     get caption() { return caption; },
     get voice() { return voiceLog.slice(); },
     lines: () => NARRATION.map((l) => ({ id: l.id, text: l.text, file: l.file, ready: l.ready })),
+    get speaking() { return !!voiceSrc; },   // test-only: a voice line is playing right now
     markReady: (id) => { if (LINE[id]) LINE[id].ready = true; },   // test-only: pretend a file was generated
     say: (id) => say(id),
     giveAll: () => { save.found = [...HUNT_ORDER]; persist(); caption = ""; go("hunt"); },   // test-only shortcut: every animal found
