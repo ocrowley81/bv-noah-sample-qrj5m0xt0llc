@@ -1,12 +1,12 @@
 import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
   kindById, explorerById, sidekickById, defaultSave, RIGS
-} from "./data.js?v=9.1";
-import { WORLD } from "./world-data.js?v=9.1";
-import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=9.1";
+} from "./data.js?v=9.3";
+import { WORLD } from "./world-data.js?v=9.3";
+import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=9.3";
 
-const BUILD_ID = "9.1";
-const BUILD_LABEL = "Build v9.1 · Dec 4, 2026";
+const BUILD_ID = "9.3";
+const BUILD_LABEL = "Build v9.3 · Dec 4, 2026";
 /* Test-only route: the regression scripts open the game with ?test=1 to get a read-only hook.
    Normal players never get window.__bvDebug. Nothing is sent anywhere either way. */
 const TEST = new URLSearchParams(location.search).has("test");
@@ -940,7 +940,7 @@ function spotBtnHTML(sp) {
 const ARK = {
   goal: { x: 420, y: 395 },      // walk this close to start boarding
   heroAt: { x: 540, y: 430 },    // where the explorer stands to watch
-  noah: { x: 352, y: 333 },      // Noah waits beside the foot of the ramp (v9.3: a step back, so the pairs pass in front of him)
+  noah: { x: 392, y: 316 },      // Noah waits beside the foot of the ramp (v9.3: a step back, so the pairs pass in front of him)
   foot: { x: 335, y: 350 },      // last walkable point before the ramp
   // v9.3: measured on the painted stairs (the old points ran up the left edge, off the planks)
   lane: { x: 322, y: 290 },      // the dirt path just below the bottom step
@@ -1054,6 +1054,8 @@ function joinParade(id) {
     const fx = save.reducedMotion ? "" : "fadein";
     els.world.insertAdjacentHTML("beforeend", memberHTML(lead, fx)); lead.el = els.world.lastElementChild; placeMember(lead);
     els.world.insertAdjacentHTML("beforeend", memberHTML(mate, fx)); mate.el = els.world.lastElementChild; placeMember(mate);
+    // v9.3: drop the fade-in class once it has played (a held animation would override the door fade later)
+    if (fx) for (const m of [lead, mate]) { const el = m.el; el.addEventListener("animationend", () => el.classList.remove("fadein"), { once: true }); setTimeout(() => el.classList.remove("fadein"), 700); }
   }
   if (old) { old.classList.add("handoff"); setTimeout(() => { old.remove(); if (els) els.animals = [...els.world.querySelectorAll(".animal-at")]; }, save.reducedMotion ? 0 : 420); }
   chime("call");
@@ -1145,6 +1147,7 @@ function stepParade(dt) {
       p = blocked(q.x, q.y) ? { x: o.x, y: o.y, dx: 1, dy: 0 } : { ...q, dx: 1, dy: 0 };
     }
     let tx = p.x, ty = p.y;
+    { const sp = bridgeSpread(p.x, p.y); if (sp < 1) { const q = deckPoint(p.x, p.y), k = 1 - sp; tx += (q.x - tx) * k; ty += (q.y - ty) * k; } }   // v9.3: walk the middle of the planks
     // v9.3: single file over the bridge (the side-by-side offset fades out near the deck and back in after it)
     const lat = LAT_OF(m.id) * depth(p.y) * bridgeSpread(p.x, p.y), ox = -p.dy * m.side * lat, oy = p.dx * m.side * lat * 0.6;
     if (!blocked(tx + ox, ty + oy) && los(tx, ty, tx + ox, ty + oy)) { tx += ox; ty += oy; }
@@ -1165,6 +1168,10 @@ function stepParade(dt) {
   if (joinedNow && save.found.length === 1 && !allFound() && !board) say("parade-tip");
   if (board) stepBoarding(dt);
   else if (allFound() && !save.boarded && !modal && ((hero.x - ARK.goal.x) / 260) ** 2 + ((hero.y - ARK.goal.y) / 110) ** 2 < 1) startBoarding();   // the grass in front of the ramp
+}
+function deckPoint(x, y) {   // nearest point on the bridge's centre line
+  const [a, b] = WORLD.bridge.deck, dx = b[0] - a[0], dy = b[1] - a[1], t = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy), 0, 1);
+  return { x: a[0] + dx * t, y: a[1] + dy * t };
 }
 function bridgeSpread(x, y) {
   const b = WORLD.bridge, dd = segDist(x, y, b.deck[0], b.deck[1]);
@@ -1295,6 +1302,18 @@ function lineBias(vw, hx) {
   for (const x of keep) if (x > L0 && x < L0 + vw) b = clamp(b, x + 70 - vw - L0, x - 70 - L0);
   return b;
 }
+/* v9.3 stable layering: the walkers keep a sticky front-to-back order: two of them only swap once one is clearly
+   (4 px) lower than the other, so animals walking level never flicker; z then rises strictly along that order */
+let zOrder = [];
+function sortMembers() {
+  const vis = parade.filter((m) => m.el && m.state !== "in");
+  zOrder = zOrder.filter((m) => vis.includes(m));
+  for (const m of vis) if (!zOrder.includes(m)) { const y = ry(m); let k = zOrder.findIndex((o) => ry(o) > y); if (k < 0) k = zOrder.length; zOrder.splice(k, 0, m); }
+  const Y = new Map(zOrder.map((m) => [m, ry(m)]));
+  for (let i = 1; i < zOrder.length; i++) { let j = i; while (j > 0 && Y.get(zOrder[j - 1]) - Y.get(zOrder[j]) > 4) { const t = zOrder[j - 1]; zOrder[j - 1] = zOrder[j]; zOrder[j] = t; j--; } }
+  let prev = -1e9;
+  for (const m of zOrder) { const z = Math.max(Math.round(Y.get(m)), prev + 1); m.zSet = z; prev = z; }
+}
 function placeMember(m) {
   if (!m.el || m.state === "in" || !m.rig) return;
   placeSprite(m.el, m.rig, m, frameFor(m.rig, m), m.alt || 0);
@@ -1417,7 +1436,7 @@ function layoutCam(snap) {
   // phones: 1.3x the field height; wide desktop windows zoom in so the world stays several screens wide
   cam.s = Math.min(Math.max(h * 1.3 / WORLD.H, w * 3.1 / WORLD.W), h * 2.6 / WORLD.H);
   // v9.3: ease in closer on the ramp while the animals and Noah board, so the walk up the planks reads (eases back out after)
-  const zt = boarding && !save.reducedMotion ? (h > w ? 1.9 : 1.45) : 1;
+  const zt = cam.forceZ || (boarding && !save.reducedMotion ? (h > w ? 1.9 : 1.45) : 1);   // forceZ: test-only close-up for clips
   cam.z = cam.z || 1; cam.z += (zt - cam.z) * (1 - Math.exp(-Math.min(lastDt, 0.05) * 1.8)); if (Math.abs(cam.z - zt) < 0.002) cam.z = zt;
   cam.s *= cam.z;
   const vw = w / cam.s, vh = h / cam.s;
@@ -1649,7 +1668,7 @@ function placeSprite(el, rig, who, frame, lift = 0) {
   // a flying bird draws over the explorer only when it is level with or in front of her, not behind her
   // v9.3: walkers sort by a y that only moves after a 3 px change (no flicker when two are level); equal values keep DOM order
   let zy = who.y;
-  if (who.deep) { if (who.zY === undefined || Math.abs(who.y - who.zY) > 3) who.zY = who.y; zy = who.zY; }
+  if (who.deep) { zy = who.zSet != null ? who.zSet : who.y; who.zY = zy; }
   const z = String(Math.round(zy) + (rig.kind === "bird" && lift > 4 && who !== hero && who.y > hero.y - 30 ? 400 : 1));
   if (el.style.zIndex !== z) el.style.zIndex = z;
   el.style.backgroundPosition = `${frame / (rig.cols - 1) * 100}% ${rig.rows > 1 ? row / (rig.rows - 1) * 100 : 0}%`;
@@ -1668,6 +1687,7 @@ function draw() {
   let lift = buddy.alt;
   if (buddy.hop > 0 && buddy.hop < 0.35) lift += Math.sin(buddy.hop / 0.35 * Math.PI) * 14;
   placeSprite(els.buddy, k, buddy, frameFor(k, buddy), lift);
+  sortMembers();
   for (const m of parade) placeMember(m);
   if (noahW.el && noahW.state !== "in") { const r = noahRig(); if (r) placeSprite(noahW.el, r, noahW, frameFor(r, noahW)); else placeWalker(noahW, true); }
   // tracks glow only when you are close (or the hint points at them)
@@ -1807,10 +1827,11 @@ if (TEST) {
     get gate() { return gateCode ? [...gateCode.want] : null; },
     get modal() { return modal ? modal.type : null; },
     get crumbs() { return crumbs.length; },
-    get parade() { return parade.map((m) => ({ id: m.id, mate: m.mate, state: m.state, slot: m.slot, x: m.x, y: m.y, moving: m.moving, view: m.view, face: m.face, col: m.col, row: m.row, ph: m.ph, dist: m.dist, alt: m.alt, vx: m.vx, vy: m.vy, turn: m.turn, sw: m.sw, kind: m.rig && m.rig.kind, file: m.rig && m.rig.file, hw: m.rig && m.rig.hw, walkN: m.rig && m.rig.walkN, frac: m.rig && (RIG_IDLE_H[m.id] || m.rig.h) / m.rig.h, fade: m.fade, zY: m.zY, flipT: m.flipT, stride: m.rig && m.rig.stride, ar: m.rig && m.rig.w / m.rig.h, onRamp: !!m.onRamp, z: m.el ? +m.el.style.zIndex : null, op: m.el ? m.el.style.opacity : null })); },
+    get parade() { return parade.map((m) => ({ id: m.id, mate: m.mate, state: m.state, slot: m.slot, x: m.x, y: m.y, moving: m.moving, view: m.view, face: m.face, col: m.col, row: m.row, ph: m.ph, dist: m.dist, alt: m.alt, vx: m.vx, vy: m.vy, turn: m.turn, sw: m.sw, kind: m.rig && m.rig.kind, file: m.rig && m.rig.file, hw: m.rig && m.rig.hw, walkN: m.rig && m.rig.walkN, frac: m.rig && (RIG_IDLE_H[m.id] || m.rig.h) / m.rig.h, fade: m.fade, zY: m.zY, flipT: m.flipT, stride: m.rig && m.rig.stride, ar: m.rig && m.rig.w / m.rig.h, onRamp: !!m.onRamp, z: m.el ? +m.el.style.zIndex : null, op: m.el ? m.el.style.opacity : null, idx: parade.indexOf(m) })); },
+    paradeFx: () => parade.map((m) => [m.id + (m.mate ? "*" : ""), m.state, m.el ? +getComputedStyle(m.el).opacity : -1, !!(m.el && m.el.isConnected), document.querySelectorAll(`.animal-at.walker[data-id="${m.id}"]${m.mate ? '[data-mate="1"]' : ":not([data-mate])"}`).length]),
     get board() { return board ? { phase: board.phase, lit: board.lit, next: board.next } : null; },
     get noah() { return { x: noahW.x, y: noahW.y, state: noahW.state, view: noahW.view, row: noahW.row, col: noahW.col, ph: noahW.ph, dist: noahW.dist, moving: noahW.moving, fade: noahW.fade, waveT: noahW.waveT, face: noahW.face, hw: noahW.rig && noahW.rig.hw }; },
-    freeze: (on) => { frozen = !!on; },
+    freeze: (on) => { frozen = !!on; }, zoom: (z) => { cam.forceZ = z || 0; },
     get boardT() { return board ? { T: board.T, phase: board.phase, endT: board.endT } : null; },
     water: (x, y) => (grid ? onWater(x, y) : null), spread: (x, y) => bridgeSpread(x, y),
     ark: () => JSON.parse(JSON.stringify(ARK)), cap: PARADE_CAP,

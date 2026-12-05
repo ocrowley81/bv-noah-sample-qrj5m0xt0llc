@@ -2,7 +2,7 @@
    - everything the game shows is saved on the first visit (walk sheets right after the rest),
    - saved files are served first (the build number in the cache name keeps them fresh),
    - the page itself and version.json still check the network first, so a new build shows up. */
-const CACHE = "bv-noah-sample-v9.1";
+const CACHE = "bv-noah-sample-v9.3";
 const CORE = [
  "./",
  "./index.html",
@@ -82,6 +82,7 @@ const WALK = [
  "./assets/walk/lion.webp",
  "./assets/walk/mia.webp",
  "./assets/walk/micah.webp",
+ "./assets/walk/noah.webp",
  "./assets/walk/olive.webp",
  "./assets/walk/ox.webp",
  "./assets/walk/penny.webp",
