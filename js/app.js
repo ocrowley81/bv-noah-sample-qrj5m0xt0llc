@@ -1195,7 +1195,7 @@ function startBoarding() {
 }
 /* v9.3 boarding: each pair walks to the foot of the ramp, steps up it single file on the planks (their walk keeps going,
    legs locked to distance), and fades into the dark doorway over its last stretch, so nobody pops. ~15 s in all. */
-const RAMP_FADE = 34;   // px (at the door's depth) over which a walker fades into the doorway
+const RAMP_FADE = 42;   // world px before the doorway over which a walker fades into the dark (about 0.45 s up the stairs)
 function boardRoute(m) {
   const d = depthX(ARK.rampLow.y);
   const foot = { x: ARK.foot.x + m.side * 6, y: ARK.foot.y + (m.mate ? 5 : 0) };
@@ -1212,7 +1212,7 @@ function stepBoarder(m, dt) {
   if (w.ramp && !w.door && !m.onRamp) { if (!rampClear(m)) { m.moving = false; m.going = false; return; } m.onRamp = true; }
   const far = hyp(m.x - ARK.foot.x, m.y - ARK.foot.y) > 420 * depthX(m.y);
   const dd = moveMember(m, w.x, w.y, dt, { free: true, speed: w.ramp ? 1.5 : far ? 3.1 : 2.4, start: 1 });
-  if (w.door) m.fade = clamp((dd - 2.5) / (RAMP_FADE * depthX(m.y) + 0.01), 0, 1);   // reaches 0 exactly at the doorway
+  if (w.door) m.fade = clamp((dd - 2.5) / RAMP_FADE, 0, 1);   // reaches 0 exactly at the doorway, over the last ~0.45 s of the climb
   if (dd < 2.5) {
     m.way.shift(); m.going = true;
     if (!m.way.length) {
