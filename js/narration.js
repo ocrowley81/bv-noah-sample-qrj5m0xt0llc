@@ -7,8 +7,8 @@
      ready – true once the ElevenLabs file (Desiree, mono 64 kbps) is generated and checked; a line set to false stays silent
    Scripture is exact KJV. Everything else is warm, simple wording for ages 4–10.
    The full script for review lives in /workspace/bible-voyage/narration-script.md. */
-import { VERSES, ROSTER, HUNT_ORDER } from "./data.js?v=9.4";
-import { WORLD } from "./world-data.js?v=9.4";
+import { VERSES, ROSTER, HUNT_ORDER } from "./data.js?v=9.5";
+import { WORLD } from "./world-data.js?v=9.5";
 
 const L = (id, text, speak, scene) => ({ id, text, speak: speak || text, file: `assets/voice/${id}.mp3`, ready: true, scene });
 const ref = (r) => r.replace(/^Genesis (\d+):(\d+)$/, (_, c, v) => `Genesis ${NUM[c] || c}, verse ${NUM[v] || v}.`);
@@ -26,14 +26,13 @@ export const NARRATION = [
   L("welcome-back", "Welcome back. Find the rest of the tracks.", null, "Continue a saved hunt"),
   ...WORLD.zones.map((z) => L(HINT_ZONE(z.name), `Your friend spotted tracks in ${z.name}. Follow the arrow, then the glowing prints.`, null, "Hint button")),
   // finds and the parade
-  ...HUNT_ORDER.map((id) => { const k = kind(id); return L(`find-${id}`, `You found the ${k.name.toLowerCase()}! The verse says ${k.verse}.`, null, `Find: ${k.name}`); }),
-  L("brave-fowl", "“Of fowls also of the air by sevens, the male and the female” (Genesis 7:3).", "Genesis seven, verse three. Of fowls also of the air by sevens, the male and the female.", "Found card, birds, Brave Explorer only"),
+  ...HUNT_ORDER.map((id) => { const k = kind(id); return L(`find-${id}`, `You found the ${k.name.toLowerCase()}! ${k.kid}`, null, `Find: ${k.name}`); }),   // v9.5: no verse wording on finds (Aaron); by sevens / by two stays in the grown-ups table
   L("mate-joins", "Here comes its mate! The male and the female.", null, "A mate joins after a find"),
   L("parade-tip", "Your animals will follow you. Find them all, then lead them home to the ark.", null, "After the first pair joins"),
   L("all-found", "You found every animal! Lead them home to the ark.", null, "Last animal found"),
   L("hint-home", "Lead the animals home to the ark. Follow the arrow.", null, "Hint button after all are found"),
-  L("at-ark", "Noah is waiting at the ark. In they go, two and two!", null, "Reaching the ark"),
-  L("pair-in", "Two and two, in they go!", null, "Each pair walks up the ramp"),
+  L("at-ark", "Noah is waiting at the ark. Here they come!", null, "Reaching the ark"),
+  L("pair-in", "Two and two, in they go!", null, "The first pair starts up the ramp (once)"),
   L("noah-in", "Now Noah goes in too.", null, "Noah walks up last"),
   L("verse-gen716", VERSES.gen716.text, `${ref(VERSES.gen716.ref)} ${VERSES.gen716.text.replace("LORD", "Lord")}`, "The door shuts"),
   L("all-safe", "They are all safe in the ark! Stamp your passport.", null, "Stamp card"),

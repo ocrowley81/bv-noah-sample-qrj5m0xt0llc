@@ -1,12 +1,12 @@
 import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
   kindById, explorerById, sidekickById, defaultSave, RIGS
-} from "./data.js?v=9.4";
-import { WORLD } from "./world-data.js?v=9.4";
-import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=9.4";
+} from "./data.js?v=9.5";
+import { WORLD } from "./world-data.js?v=9.5";
+import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=9.5";
 
-const BUILD_ID = "9.4";
-const BUILD_LABEL = "Build v9.4 · Dec 4, 2026";
+const BUILD_ID = "9.5";
+const BUILD_LABEL = "Build v9.5 · Dec 4, 2026";
 /* Test-only route: the regression scripts open the game with ?test=1 to get a read-only hook.
    Normal players never get window.__bvDebug. Nothing is sent anywhere either way. */
 const TEST = new URLSearchParams(location.search).has("test");
@@ -468,17 +468,13 @@ function modalHTML() {
   }
   if (modal.type === "found") {
     const k = kindById(modal.kindId);
-    const brave = save.ageBand === "brave" && k.group === "Fowl"
-      ? `<p class="brave-line">“Of fowls also of the air by sevens, the male and the female” (Genesis 7:3).</p>` : "";
     return `
       <div class="modal-back" data-backdrop="1"><div class="modal found" role="dialog" aria-label="${k.name} found">
         ${closeX()}
         <div class="found-stage"><img class="found-art" src="${fin(k.id + ".webp")}" alt="${k.name}" draggable="false"><span class="sparkles big" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
         <div class="found-text">
           <h3>${k.name}</h3>
-          <p class="board-count">The verse says: ${k.verse}.</p>
-          <p class="found-note">${k.note}</p>
-          ${brave}
+          <p class="found-note">${k.kid || k.note}</p>
           <div class="btn-row"><button class="btn btn-gold btn-big" data-act="close-modal">Got it</button></div>
         </div>
       </div></div>`;
@@ -707,7 +703,7 @@ function findSpot(id) {
     persist();
     chime("find");
   }
-  say(`find-${id}`, save.ageBand === "brave" && k.group === "Fowl" ? ["brave-fowl"] : null);
+  say(`find-${id}`);
   lastFound = id;
   if (isNew) showFoundInWorld(id);
   openModal({ type: "found", kindId: id });
@@ -1242,7 +1238,7 @@ function stepBoarding(dt) {
       const id = order[B.next];
       for (const m of parade.filter((o) => o.id === id)) { m.state = "board"; m.slotB = B.next; m.way = boardRoute(m); m.going = true; m.onRamp = false; }
       B.next++;
-      if (B.next === 1 || B.next % 3 === 0) say("pair-in");
+      if (B.next === 1) say("pair-in");   // v9.5: said once, as the first pair starts up the ramp (lamps still light per pair)
       chime("pair");
       B.t = 0; B.gap = 0.72;
     }
