@@ -4,13 +4,13 @@
      text  – the exact words on screen when the line plays (captions never change for narration)
      speak – what the narrator reads, when it differs from the screen (verse references said aloud)
      file  – the audio file, same-origin, precached for offline play
-     ready – false until the ElevenLabs file is generated and checked; the game stays silent for that line
+     ready – true once the ElevenLabs file (Desiree, mono 64 kbps) is generated and checked; a line set to false stays silent
    Scripture is exact KJV. Everything else is warm, simple wording for ages 4–10.
    The full script for review lives in /workspace/bible-voyage/narration-script.md. */
-import { VERSES, ROSTER, HUNT_ORDER } from "./data.js?v=9.3";
-import { WORLD } from "./world-data.js?v=9.3";
+import { VERSES, ROSTER, HUNT_ORDER } from "./data.js?v=9.4";
+import { WORLD } from "./world-data.js?v=9.4";
 
-const L = (id, text, speak, scene) => ({ id, text, speak: speak || text, file: `assets/voice/${id}.mp3`, ready: false, scene });
+const L = (id, text, speak, scene) => ({ id, text, speak: speak || text, file: `assets/voice/${id}.mp3`, ready: true, scene });
 const ref = (r) => r.replace(/^Genesis (\d+):(\d+)$/, (_, c, v) => `Genesis ${NUM[c] || c}, verse ${NUM[v] || v}.`);
 const NUM = { 3: "three", 6: "six", 7: "seven", 16: "sixteen", 22: "twenty-two" };
 const kind = (id) => ROSTER.find((k) => k.id === id);
