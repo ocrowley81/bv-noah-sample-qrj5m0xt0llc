@@ -1303,16 +1303,19 @@ function lineBias(vw, hx) {
   return b;
 }
 /* v9.3 stable layering: the walkers keep a sticky front-to-back order: two of them only swap once one is clearly
-   (4 px) lower than the other, so animals walking level never flicker; z then rises strictly along that order */
-let zOrder = [];
+   (2.5 px) lower than the other, so animals walking level never flicker; z then rises strictly along that order */
+let zOrder = [], lastZn = -1;
 function sortMembers() {
   const vis = parade.filter((m) => m.el && m.state !== "in");
   zOrder = zOrder.filter((m) => vis.includes(m));
   for (const m of vis) if (!zOrder.includes(m)) { const y = ry(m); let k = zOrder.findIndex((o) => ry(o) > y); if (k < 0) k = zOrder.length; zOrder.splice(k, 0, m); }
   const Y = new Map(zOrder.map((m) => [m, ry(m)]));
-  for (let i = 1; i < zOrder.length; i++) { let j = i; while (j > 0 && Y.get(zOrder[j - 1]) - Y.get(zOrder[j]) > 4) { const t = zOrder[j - 1]; zOrder[j - 1] = zOrder[j]; zOrder[j] = t; j--; } }
+  let moved = false;
+  for (let i = 1; i < zOrder.length; i++) { let j = i; while (j > 0 && Y.get(zOrder[j - 1]) - Y.get(zOrder[j]) > 2.5) { const t = zOrder[j - 1]; zOrder[j - 1] = zOrder[j]; zOrder[j] = t; j--; moved = true; } }
+  // z never falls along the order (ties drawn in page order), and the page order follows the sticky order, rebuilt only on a swap
   let prev = -1e9;
-  for (const m of zOrder) { const z = Math.max(Math.round(Y.get(m)), prev + 1); m.zSet = z; prev = z; }
+  for (const m of zOrder) { const z = Math.max(Math.round(Y.get(m)), prev); m.zSet = z; prev = z; }
+  if (moved || zOrder.length !== lastZn) { for (const m of zOrder) if (m.el.parentNode) m.el.parentNode.appendChild(m.el); lastZn = zOrder.length; }
 }
 function placeMember(m) {
   if (!m.el || m.state === "in" || !m.rig) return;
