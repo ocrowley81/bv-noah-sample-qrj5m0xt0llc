@@ -1,13 +1,13 @@
 import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
   kindById, explorerById, sidekickById, defaultSave, RIGS
-} from "./data.js?v=9.5";
-import { WORLD } from "./world-data.js?v=9.5";
-import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=9.5";
-import { RIGS10 } from "./rigs10.js?v=9.5";
+} from "./data.js?v=10";
+import { WORLD } from "./world-data.js?v=10";
+import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=10";
+import { RIGS10 } from "./rigs10.js?v=10";
 
-const BUILD_ID = "9.5";
-const BUILD_LABEL = "Build v9.5 · Dec 4, 2026";
+const BUILD_ID = "10";
+const BUILD_LABEL = "Build v10 · Dec 5, 2026";
 /* Test-only route: the regression scripts open the game with ?test=1 to get a read-only hook.
    Normal players never get window.__bvDebug. Nothing is sent anywhere either way. */
 const TEST = new URLSearchParams(location.search).has("test");
@@ -966,6 +966,8 @@ const memberRigs = new Map();
 function memberRig(id, mate) {   // the animal's walk rig, scaled so it stands as tall as its picture did
   const key = id + (mate ? "*" : "");
   if (!memberRigs.has(key)) {
+    const b = v10Rig(id);
+    if (b) { memberRigs.set(key, { ...b, hw: (ANIMAL_H[id] || 180) * (mate ? MATE_S : 1) / b.vis }); return memberRigs.get(key); }   // v10: bone sheets, scaled to the picture's standing height
     const r = RIGS[id];
     memberRigs.set(key, r ? { ...r, id, hw: (ANIMAL_H[id] || 180) * (mate ? MATE_S : 1) * r.h / (RIG_IDLE_H[id] || r.h * 0.94) } : null);
   }
@@ -1170,7 +1172,7 @@ function stepParade(dt) {
     if (m.state === "in") continue;
     updatePose(m, m.vx, m.vy, m.moving, dt);
     if (m.rig && m.rig.kind === "bird") {   // the birds fly low while the line walks, like a bird friend
-      const want = m.moving ? 46 * depthX(m.y) : 0;
+      const want = m.moving && !m.rig.v10 ? 46 * depthX(m.y) : 0;   // v10 dove and raven hop and flap along the ground instead
       m.alt += (want - m.alt) * (1 - Math.pow(0.02, dt));
     }
   }
@@ -1444,12 +1446,14 @@ function layoutCam(snap) {
   const w = view.w, h = view.h;
   let hx = rx(hero), hy = ry(hero);
   const boarding = board && board.phase !== "end";
-  if (boarding) { hx = Math.min(hx, 330); hy = Math.min(hy, 300); }   // frame the ark, the ramp and Noah
+  const noahUp = boarding && (board.phase === "noah" || board.phase === "door") && noahW.rig && noahW.rig.v10;
+  if (noahUp) { hx = ARK.rampLow.x * 0.5 + ARK.door.x * 0.5; hy = ARK.rampLow.y * 0.5 + ARK.door.y * 0.5 + 40; }   // v10: hold on Noah's climb
+  else if (boarding) { hx = Math.min(hx, 330); hy = Math.min(hy, 300); }   // frame the ark, the ramp and Noah
   else if (parade.length && !hero.moving) hx += lineBias(w / Math.max(cam.s, 0.01), hx);   // standing still: lean the view toward the line behind
   // phones: 1.3x the field height; wide desktop windows zoom in so the world stays several screens wide
   cam.s = Math.min(Math.max(h * 1.3 / WORLD.H, w * 3.1 / WORLD.W), h * 2.6 / WORLD.H);
   // v9.3: ease in closer on the ramp while the animals and Noah board, so the walk up the planks reads (eases back out after)
-  const zt = cam.forceZ || (boarding && !save.reducedMotion ? (h > w ? 1.9 : 1.45) : 1);   // forceZ: test-only close-up for clips
+  const zt = cam.forceZ || (boarding && !save.reducedMotion ? (h > w ? 1.9 : 1.45) * (noahUp ? 1.2 : 1) : 1);   // forceZ: test-only close-up for clips
   cam.z = cam.z || 1; cam.z += (zt - cam.z) * (1 - Math.exp(-Math.min(lastDt, 0.05) * 1.8)); if (Math.abs(cam.z - zt) < 0.002) cam.z = zt;
   cam.s *= cam.z;
   const vw = w / cam.s, vh = h / cam.s;
@@ -1651,8 +1655,10 @@ function updatePose(who, vx, vy, moving, dt) {
 }
 const TURN_T = 0.16, FLIP_T = 0.1;
 // v9.3: rigs built with planted feet export `stride` (ground covered per cycle / cell height), so legs lock to distance and hooves don't skate
+// v10: Noah grows a little as he climbs (up to +22% at the door) so his walk up the planks reads; his stride grows with him
+function rampBoost(who, y) { return who === noahW && noahW.rig && noahW.rig.v10 && y < WORLD.yMin ? 1 + 0.22 * clamp((WORLD.yMin - y) / Math.max(1, WORLD.yMin - ARK.door.y), 0, 1) : 1; }
 function gaitCycle(rig, who) {
-  if (rig.v10) return (who.view === "side" ? rig.stride : rig.strideV) * rig.hw * (who.deep ? depthX : depth)(who.y);   // baked, so planted feet stay put
+  if (rig.v10) return (who.view === "side" ? rig.stride : rig.strideV) * rig.hw * (who.deep ? depthX : depth)(who.y) * rampBoost(who, who.y);   // baked, so planted feet stay put
   return (rig.stride || (rig.kind === "biped" ? 0.8 : 0.62)) * rig.hw * (who.deep ? depthX : depth)(who.y) * (who.view === "side" ? 1 : 0.8); }
 // v7.2: legs advance by distance walked at the CURRENT depth, accumulated, so moving up/down the field never skates
 function advanceGait(rig, who, moved) { if (moved > 0) who.ph = (who.ph + moved / gaitCycle(rig, who)) % 1; }
@@ -1662,6 +1668,11 @@ function idleCol(rig, who) {
 }
 function frameFor(rig, who) {
   const walkN = rig.walkN;
+  if (rig.kind === "bird" && rig.v10) {   // v10 birds: walk cols = hop-and-flap (by distance), then idle loop, then a flying flap loop
+    if (who.alt > 4) return rig.walkN + rig.idleN + Math.floor(clock * 12) % rig.flyN;
+    if (who.moving) return Math.floor(who.ph * walkN) % walkN;
+    return save.reducedMotion ? rig.walkN : rig.walkN + Math.floor(((who.idleT || 0) / 2.4) * rig.idleN) % rig.idleN;
+  }
   if (rig.kind === "bird") {
     if (who.alt > 4) return Math.floor(clock * 14) % walkN;
     return idleCol(rig, who);
@@ -1675,7 +1686,7 @@ function frameFor(rig, who) {
       return base + 3 + Math.floor((e - 0.3) * 10) % 6;
     }
     if (who === noahW) who.waveOn = false;
-    if (!who.moving) return rig.walkN + Math.floor(((who.idleT || 0) / 3.2) * rig.idleN) % rig.idleN;
+    if (!who.moving) return save.reducedMotion ? rig.walkN : rig.walkN + Math.floor(((who.idleT || 0) / 3.2) * rig.idleN) % rig.idleN;   // reduce motion: hold the neutral pose
     return Math.floor(who.ph * walkN) % walkN;
   }
   if (who === noahW && who.waveT > 0 && !who.moving) return rig.walkN + [0, 1, 2, 3, 2, 1][Math.floor(clock * 9) % 6];
@@ -1685,16 +1696,18 @@ function frameFor(rig, who) {
 }
 function placeSprite(el, rig, who, frame, lift = 0) {
   const X = rx(who), Y = ry(who);
-  const d = (who.deep ? depthX : depth)(Y), h = rig.hw * d, w0 = h * rig.w / rig.h;
+  const d = (who.deep ? depthX : depth)(Y) * rampBoost(who, Y), h = rig.hw * d, w0 = h * rig.w / rig.h;
   let vw = (who.flipT > 0 || (who === noahW && who.waveT > 0 && !who.moving)) ? "front" : who.view;
   // v10: turning passes through a 3/4 view (toward the camera, or away when the turn involves the back)
   if (rig.v10 && !save.reducedMotion) {
-    if (who.flipT > 0) vw = "qfront";
+    if (who.flipT > 0 || (who.turn > 0 && who.fromV === "side" && who.view === "side")) vw = "qfront";   // a left/right turn faces the camera for a moment
     else if (who.turn > 0 && who.fromV && who.fromV !== who.view && !(who === noahW && who.waveT > 0 && !who.moving)) vw = (who.fromV === "back" || who.view === "back") ? "qback" : "qfront";
   }
   let row = Math.min(rig.rows - 1, VIEW_ROW[vw] || 0), w = w0, vm = null;
   if (rig.v10) {   // one sheet per view, set when the view changes (the browser loads and decodes a view the first time it is shown)
-    vm = rig.views[vw] || rig.views.side; row = VIEW_ROW[rig.views[vw] ? vw : "side"]; w = h * vm.w / rig.h;
+    if (!rig.views[vw] && vw[0] === "q") vw = vw === "qback" ? "back" : "front";   // animals have no 3/4 rows: turn through the front / back pose
+    if (!rig.views[vw]) vw = "side";
+    vm = rig.views[vw]; row = VIEW_ROW[vw]; w = h * vm.w / rig.h;
     if (el._bgf !== vm.file) { el.style.backgroundImage = `url(assets/walk/${vm.file}?v=${BUILD_ID})`; el.style.backgroundSize = `${vm.cols * 100}% 100%`; el._bgf = vm.file; }
   }
   who.col = frame; who.row = row;
@@ -1722,7 +1735,7 @@ function draw() {
   els.world.style.transform = `translate3d(${(-cam.x * cam.s).toFixed(2)}px, ${(-cam.y * cam.s).toFixed(2)}px, 0) scale(${cam.s})`;
   placeSprite(els.hero, e, hero, frameFor(e, hero));
   let lift = buddy.alt;
-  if (buddy.hop > 0 && buddy.hop < 0.35) lift += Math.sin(buddy.hop / 0.35 * Math.PI) * 14;
+  if (buddy.hop > 0 && buddy.hop < 0.35 && !k.v10) lift += Math.sin(buddy.hop / 0.35 * Math.PI) * 14;
   placeSprite(els.buddy, k, buddy, frameFor(k, buddy), lift);
   sortMembers();
   for (const m of parade) placeMember(m);
@@ -1855,6 +1868,8 @@ if (TEST) {
     get pose() { return { hero: { view: hero.view, row: hero.row, col: hero.col, sw: hero.sw, switches: hero.switches, moving: hero.moving },
       buddy: { view: buddy.view, row: buddy.row, col: buddy.col, sw: buddy.sw, switches: buddy.switches, moving: buddy.moving } }; },
     setReduced: (v) => { save.reducedMotion = !!v; },  // test-only, not saved
+    v10rig: (id) => { const r = ANIMAL_H[id] ? memberRig(id, false) : id === "noah" ? noahRig() : v10Rig(id); return r && r.v10 ? { id, kind: r.kind, hw: r.hw, h: r.h, vis: r.vis, walkN: r.walkN, idleN: r.idleN, stride: r.stride, strideV: r.strideV, views: r.views } : null; },
+    v10ids: () => Object.keys(RIGS10),
     rigs: () => ({ hero: rigFor(save.explorer || "juni", "juni"), buddy: rigFor(save.sidekick || "pip", "pip") }),
     get hero() { return { ...hero }; }, get buddy() { return { ...buddy }; }, get cam() { return { ...cam }; },
     place: (x, y) => { hero.x = x; hero.y = y; path = []; seedCrumbs(); ptrail = [{ x, y }]; buddy.x = x - 110; buddy.y = y; if (grid && blocked(buddy.x, buddy.y)) buddy.x = x; buddy.going = false; hero.px = hero.x; hero.py = hero.y; buddy.px = buddy.x; buddy.py = buddy.y; },
@@ -1864,7 +1879,7 @@ if (TEST) {
     get gate() { return gateCode ? [...gateCode.want] : null; },
     get modal() { return modal ? modal.type : null; },
     get crumbs() { return crumbs.length; },
-    get parade() { return parade.map((m) => ({ id: m.id, mate: m.mate, state: m.state, slot: m.slot, x: m.x, y: m.y, moving: m.moving, view: m.view, face: m.face, col: m.col, row: m.row, ph: m.ph, dist: m.dist, alt: m.alt, vx: m.vx, vy: m.vy, turn: m.turn, sw: m.sw, kind: m.rig && m.rig.kind, file: m.rig && m.rig.file, hw: m.rig && m.rig.hw, walkN: m.rig && m.rig.walkN, frac: m.rig && (RIG_IDLE_H[m.id] || m.rig.h) / m.rig.h, fade: m.fade, zY: m.zY, flipT: m.flipT, stride: m.rig && m.rig.stride, ar: m.rig && m.rig.w / m.rig.h, onRamp: !!m.onRamp, z: m.el ? +m.el.style.zIndex : null, op: m.el ? m.el.style.opacity : null, idx: parade.indexOf(m) })); },
+    get parade() { return parade.map((m) => ({ id: m.id, mate: m.mate, state: m.state, slot: m.slot, x: m.x, y: m.y, moving: m.moving, view: m.view, face: m.face, col: m.col, row: m.row, ph: m.ph, dist: m.dist, alt: m.alt, vx: m.vx, vy: m.vy, turn: m.turn, sw: m.sw, kind: m.rig && m.rig.kind, file: m.rig && m.rig.file, hw: m.rig && m.rig.hw, walkN: m.rig && m.rig.walkN, frac: m.rig && (m.rig.v10 ? m.rig.vis : (RIG_IDLE_H[m.id] || m.rig.h) / m.rig.h), v10: !!(m.rig && m.rig.v10), strideV: m.rig && m.rig.strideV, fade: m.fade, zY: m.zY, flipT: m.flipT, stride: m.rig && m.rig.stride, ar: m.rig && m.rig.w / m.rig.h, onRamp: !!m.onRamp, z: m.el ? +m.el.style.zIndex : null, op: m.el ? m.el.style.opacity : null, idx: parade.indexOf(m) })); },
     paradeFx: () => parade.map((m) => [m.id + (m.mate ? "*" : ""), m.state, m.el ? +getComputedStyle(m.el).opacity : -1, !!(m.el && m.el.isConnected), document.querySelectorAll(`.animal-at.walker[data-id="${m.id}"]${m.mate ? '[data-mate="1"]' : ":not([data-mate])"}`).length]),
     get board() { return board ? { phase: board.phase, lit: board.lit, next: board.next } : null; },
     get noah() { return { x: noahW.x, y: noahW.y, state: noahW.state, view: noahW.view, row: noahW.row, col: noahW.col, ph: noahW.ph, dist: noahW.dist, moving: noahW.moving, fade: noahW.fade, waveT: noahW.waveT, face: noahW.face, hw: noahW.rig && noahW.rig.hw }; },

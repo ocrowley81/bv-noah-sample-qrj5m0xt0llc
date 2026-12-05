@@ -7,8 +7,8 @@
      ready – true once the ElevenLabs file (Desiree, mono 64 kbps) is generated and checked; a line set to false stays silent
    Scripture is exact KJV. Everything else is warm, simple wording for ages 4–10.
    The full script for review lives in /workspace/bible-voyage/narration-script.md. */
-import { VERSES, ROSTER, HUNT_ORDER } from "./data.js?v=9.5";
-import { WORLD } from "./world-data.js?v=9.5";
+import { VERSES, ROSTER, HUNT_ORDER } from "./data.js?v=10";
+import { WORLD } from "./world-data.js?v=10";
 
 const L = (id, text, speak, scene) => ({ id, text, speak: speak || text, file: `assets/voice/${id}.mp3`, ready: true, scene });
 const ref = (r) => r.replace(/^Genesis (\d+):(\d+)$/, (_, c, v) => `Genesis ${NUM[c] || c}, verse ${NUM[v] || v}.`);
