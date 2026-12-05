@@ -4,15 +4,15 @@ import {
 } from "./data.js?v=9.5";
 import { WORLD } from "./world-data.js?v=9.5";
 import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=9.5";
-import { PROTO_RIGS } from "./proto-rigs.js?v=9.5";
+import { RIGS10 } from "./rigs10.js?v=9.5";
 
 const BUILD_ID = "9.5";
 const BUILD_LABEL = "Build v9.5 · Dec 4, 2026";
 /* Test-only route: the regression scripts open the game with ?test=1 to get a read-only hook.
    Normal players never get window.__bvDebug. Nothing is sent anywhere either way. */
 const TEST = new URLSearchParams(location.search).has("test");
-// v10 prototype (?proto=1 only, never the default): skinned-mesh bone rigs for the explorer Caleb and Noah
-const PROTO = new URLSearchParams(location.search).get("proto") === "1";
+// v10: skinned-mesh bone rigs (art/bones/rig11.py): one sheet per view, loaded per view; ?bones=0 falls back to the v9 cutout sheets
+const BONES = new URLSearchParams(location.search).get("bones") !== "0";
 
 const stage = document.getElementById("stage");
 const $ = (sel, el = stage) => el.querySelector(sel);
@@ -741,10 +741,15 @@ const keys = new Set();
 const brave = () => save.ageBand === "brave";
 
 function depth(y) { return WORLD.dMin + (WORLD.dMax - WORLD.dMin) * clamp((y - WORLD.yMin) / (WORLD.yMax - WORLD.yMin), 0, 1); }
-const PROTO_VIS = { caleb: 221, noah: 265 };   // on-screen standing height at depth 1, same as the v9.3 sheets
-function protoRig(id) { const r = PROTO && PROTO_RIGS[id]; return r ? { ...r, id, fallback: false, proto: true, hw: PROTO_VIS[id] / r.vis } : null; }
+const V10_VIS = { noah: 265 };   // on-screen standing height at depth 1 (same as the v9.3 sheets); kids 221
+const v10Cache = new Map();
+function v10Rig(id) {
+  const r = BONES && RIGS10[id]; if (!r) return null;
+  if (!v10Cache.has(id)) { const s = r.views.side; v10Cache.set(id, { ...r, id, fallback: false, v10: true, file: s.file, cols: s.cols, rows: 1, w: s.w, hw: (V10_VIS[id] || r.visH || 221) / r.vis }); }
+  return v10Cache.get(id);
+}
 function rigFor(id, fallback) {
-  const pr = protoRig(id); if (pr) return pr;
+  const pr = v10Rig(id); if (pr) return pr;
   if (RIGS[id]) return { ...RIGS[id], id, fallback: false };
   return { ...RIGS[fallback], id: fallback, fallback: true };
 }
@@ -906,7 +911,7 @@ function worldHTML() {
   const db = ARK.doorBox, inArk = !!save.boarded;
   const ark = `<div class="ark-door ${inArk ? "shut" : ""}" style="left:${db.l}px;top:${db.t}px;width:${db.w}px;height:${db.h}px"></div>`
     + ARK.lamps.map(([x, y], i) => `<i class="ark-lamp ${inArk ? "lit" : ""}" data-n="${i}" style="left:${x}px;top:${y}px"></i>`).join("")
-    + (inArk ? "" : `<div class="sprite noah-at noah-rig" id="noah" role="img" aria-label="Noah, waiting at the ark" style="background-image:url(assets/walk/${(protoRig("noah") || RIGS.noah).file}?v=${BUILD_ID});background-size:${(protoRig("noah") || RIGS.noah).cols * 100}% ${(protoRig("noah") || RIGS.noah).rows * 100}%"></div>`);
+    + (inArk ? "" : `<div class="sprite noah-at noah-rig" id="noah" role="img" aria-label="Noah, waiting at the ark" style="background-image:url(assets/walk/${(v10Rig("noah") || RIGS.noah).file}?v=${BUILD_ID});background-size:${(v10Rig("noah") || RIGS.noah).cols * 100}% ${(v10Rig("noah") || RIGS.noah).rows * 100}%"></div>`);
   return `
     <div class="world2" id="world">
       <img class="ground" draggable="false" src="assets/world/world.webp?v=${BUILD_ID}" alt="A wide land: a meadow by the ark, an olive grove, a stream with a little bridge, rocky hills and a palm oasis." style="width:${WORLD.W}px;height:${WORLD.H}px">
@@ -981,7 +986,7 @@ let board = null;               // boarding timeline while it runs
 // v9.3: Noah walks on his own rig (assets/walk/noah.webp from our Noah art): side / front / back walk, and a wave in the front idle columns
 const NOAH_IDLE_H = 401;
 const noahW = { ...newPose(), x: ARK.noah.x, y: ARK.noah.y, px: ARK.noah.x, py: ARK.noah.y, dist: 0, moving: false, face: 1, state: "wait", _w: 0, deep: true, waveT: 0, fade: 1, vx: 0, vy: 0 };
-function noahRig() { return noahW.rig || (noahW.rig = protoRig("noah") || (RIGS.noah ? { ...RIGS.noah, id: "noah", hw: NOAH_H * RIGS.noah.h / NOAH_IDLE_H } : null)); }
+function noahRig() { return noahW.rig || (noahW.rig = v10Rig("noah") || (RIGS.noah ? { ...RIGS.noah, id: "noah", hw: NOAH_H * RIGS.noah.h / NOAH_IDLE_H } : null)); }
 function resetNoah() { Object.assign(noahW, newPose(), { x: ARK.noah.x, y: ARK.noah.y, px: ARK.noah.x, py: ARK.noah.y, dist: 0, moving: false, going: false, face: 1, state: "wait", way: null, _w: 0, waveT: 0, fade: 1, vx: 0, vy: 0, topT: 0 }); }
 let aStarBudget = 0;
 const NOAH_H = 265, NOAH_AR = 307 / 560, NOAH_PAD = 0;   // assets/final/noah-stand.webp is cropped tight
@@ -1108,7 +1113,9 @@ function moveMember(m, tx, ty, dt, opts = {}) {
 /* v9.3: decode every walk sheet up front (once), so the first time a pair or Noah appears there is no decode hitch */
 const sheetCache = new Map();
 function preloadSheets() {
-  const files = new Set(["noah.webp", ...HUNT_ORDER.filter((id) => RIGS[id]).map((id) => RIGS[id].file)]);
+  // v10: the side / front / back sheets of everyone in the level; the 3/4 turn sheets load the first time they are shown
+  const sheetsOf = (id) => { const r = v10Rig(id); return r ? ["side", "front", "back"].map((v) => r.views[v] && r.views[v].file).filter(Boolean) : RIGS[id] ? [RIGS[id].file] : []; };
+  const files = new Set([...sheetsOf("noah"), ...sheetsOf(save.explorer || "juni"), ...sheetsOf(save.sidekick || "pip"), ...HUNT_ORDER.flatMap(sheetsOf)]);
   for (const f of files) {
     if (sheetCache.has(f)) continue;
     const im = new Image(); im.src = `assets/walk/${f}?v=${BUILD_ID}`; sheetCache.set(f, im);
@@ -1265,7 +1272,7 @@ function stepBoarding(dt) {
     // at the top: turn to the explorer, a small wave, turn back and step into the doorway (fading), then the door shuts
     noahW.topT = (noahW.topT || 0) + dt;
     const t = noahW.topT;
-    const WV = PROTO ? 1.5 : 0.9;   // v10 proto: a fuller wave (raise, wave, lower)
+    const WV = noahRig() && noahRig().v10 ? 1.5 : 0.9;   // v10: a fuller wave (raise, wave, lower)
     if (t < WV) { if (!noahW.waveT && t < 0.1) noahW.waveT = WV - 0.05; noahW.view = "front"; return; }
     if (t < WV + 0.6) {
       noahW.view = "back";
@@ -1645,7 +1652,7 @@ function updatePose(who, vx, vy, moving, dt) {
 const TURN_T = 0.16, FLIP_T = 0.1;
 // v9.3: rigs built with planted feet export `stride` (ground covered per cycle / cell height), so legs lock to distance and hooves don't skate
 function gaitCycle(rig, who) {
-  if (rig.proto) return (who.view === "side" ? rig.stride : rig.strideV) * rig.hw * (who.deep ? depthX : depth)(who.y);   // baked, so planted feet stay put
+  if (rig.v10) return (who.view === "side" ? rig.stride : rig.strideV) * rig.hw * (who.deep ? depthX : depth)(who.y);   // baked, so planted feet stay put
   return (rig.stride || (rig.kind === "biped" ? 0.8 : 0.62)) * rig.hw * (who.deep ? depthX : depth)(who.y) * (who.view === "side" ? 1 : 0.8); }
 // v7.2: legs advance by distance walked at the CURRENT depth, accumulated, so moving up/down the field never skates
 function advanceGait(rig, who, moved) { if (moved > 0) who.ph = (who.ph + moved / gaitCycle(rig, who)) % 1; }
@@ -1659,7 +1666,7 @@ function frameFor(rig, who) {
     if (who.alt > 4) return Math.floor(clock * 14) % walkN;
     return idleCol(rig, who);
   }
-  if (rig.proto) {   // v10: idle = an 8-frame breathing loop; Noah's wave = raise, wave, lower
+  if (rig.v10) {   // v10: idle = an 8-frame breathing loop; Noah's wave = raise, wave, lower
     if (who === noahW && who.waveT > 0 && !who.moving && rig.waveN) {
       if (!who.waveOn) { who.waveOn = true; who.wave0 = clock; }
       const e = clock - who.wave0, base = rig.walkN + rig.idleN;
@@ -1678,14 +1685,18 @@ function frameFor(rig, who) {
 }
 function placeSprite(el, rig, who, frame, lift = 0) {
   const X = rx(who), Y = ry(who);
-  const d = (who.deep ? depthX : depth)(Y), h = rig.hw * d, w = h * rig.w / rig.h;
+  const d = (who.deep ? depthX : depth)(Y), h = rig.hw * d, w0 = h * rig.w / rig.h;
   let vw = (who.flipT > 0 || (who === noahW && who.waveT > 0 && !who.moving)) ? "front" : who.view;
   // v10: turning passes through a 3/4 view (toward the camera, or away when the turn involves the back)
-  if (rig.proto && !save.reducedMotion) {
+  if (rig.v10 && !save.reducedMotion) {
     if (who.flipT > 0) vw = "qfront";
     else if (who.turn > 0 && who.fromV && who.fromV !== who.view && !(who === noahW && who.waveT > 0 && !who.moving)) vw = (who.fromV === "back" || who.view === "back") ? "qback" : "qfront";
   }
-  const row = Math.min(rig.rows - 1, VIEW_ROW[vw] || 0);
+  let row = Math.min(rig.rows - 1, VIEW_ROW[vw] || 0), w = w0, vm = null;
+  if (rig.v10) {   // one sheet per view, set when the view changes (the browser loads and decodes a view the first time it is shown)
+    vm = rig.views[vw] || rig.views.side; row = VIEW_ROW[rig.views[vw] ? vw : "side"]; w = h * vm.w / rig.h;
+    if (el._bgf !== vm.file) { el.style.backgroundImage = `url(assets/walk/${vm.file}?v=${BUILD_ID})`; el.style.backgroundSize = `${vm.cols * 100}% 100%`; el._bgf = vm.file; }
+  }
   who.col = frame; who.row = row;
   if (el._w !== w) { el.style.width = w + "px"; el.style.height = h + "px"; el._w = w; }
   el.style.left = (X - rig.ax * w).toFixed(2) + "px";
@@ -1696,10 +1707,10 @@ function placeSprite(el, rig, who, frame, lift = 0) {
   if (who.deep) { zy = who.zSet != null ? who.zSet : who.y; who.zY = zy; }
   const z = String(Math.round(zy) + (rig.kind === "bird" && lift > 4 && who !== hero && who.y > hero.y - 30 ? 400 : 1));
   if (el.style.zIndex !== z) el.style.zIndex = z;
-  el.style.backgroundPosition = `${frame / (rig.cols - 1) * 100}% ${rig.rows > 1 ? row / (rig.rows - 1) * 100 : 0}%`;
+  el.style.backgroundPosition = vm ? `${Math.min(frame, vm.cols - 1) / (vm.cols - 1) * 100}% 0%` : `${frame / (rig.cols - 1) * 100}% ${rig.rows > 1 ? row / (rig.rows - 1) * 100 : 0}%`;
   // breathing: a slow, tiny rise and fall while standing still (off with reduce motion)
-  const breathe = !rig.proto && !who.moving && !save.reducedMotion && lift < 4 ? 1 + 0.012 * Math.sin(who.idleT * 2 * Math.PI / 3.2) : 1;   // proto rigs breathe in the art
-  const tq = !rig.proto && who.turn > 0 ? 1 - 0.2 * Math.sin((1 - who.turn / TURN_T) * Math.PI) : 1;
+  const breathe = !rig.v10 && !who.moving && !save.reducedMotion && lift < 4 ? 1 + 0.012 * Math.sin(who.idleT * 2 * Math.PI / 3.2) : 1;   // proto rigs breathe in the art
+  const tq = !rig.v10 && who.turn > 0 ? 1 - 0.2 * Math.sin((1 - who.turn / TURN_T) * Math.PI) : 1;
   const mir = row === 0 || row === 3 || row === 4 ? who.face : 1;
   el.style.transform = `scale(${(mir * tq).toFixed(4)}, ${breathe.toFixed(4)})`;
   if (el._to !== rig.file) { el.style.transformOrigin = `${rig.ax * 100}% ${rig.ay * 100}%`; el._to = rig.file; }
@@ -1869,7 +1880,7 @@ if (TEST) {
     say: (id) => say(id),
     giveAll: () => { save.found = [...HUNT_ORDER]; persist(); caption = ""; go("hunt"); },   // test-only shortcut: every animal found
     get trail() { return ptrail.length; },
-    get proto() { return PROTO; },
+    get bones() { return BONES; }, get proto() { return BONES; },
     probe: (w) => { const o = w === "noah" ? noahW : hero, el = w === "noah" ? noahW.el : els && els.hero; if (!el) return null;   // test-only: where the sprite is drawn this frame
       return { x: o.x, y: o.y, left: parseFloat(el.style.left), top: parseFloat(el.style.top), w: parseFloat(el.style.width), h: parseFloat(el.style.height), col: o.col, row: o.row, face: o.face, moving: o.moving, view: o.view, ph: o.ph, t: performance.now(), cam: cam.s }; },
     lineAt: () => parade.map((m) => {   // test-only: how far back along the explorer's trail each walker is
