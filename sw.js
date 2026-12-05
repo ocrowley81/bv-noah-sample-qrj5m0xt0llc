@@ -133,3 +133,4 @@ self.addEventListener("fetch", (event) => {
     })))
   );
 });
+// rev 6: door-fade fix (refreshes the v9.3 cache for anyone who loaded it before)
