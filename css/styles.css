@@ -1139,3 +1139,9 @@ img { max-width: 100%; display: block; }
 .animal-at.handoff { opacity: 0; transition: opacity .4s ease; pointer-events: none; }
 .reduced .animal-at.walker, .reduced .animal-at.walker.wiggle { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .animal-at.walker, .animal-at.walker.wiggle { animation: none !important; } }
+/* v9.3: Noah walks on his own rig sheet (side / front / back, wave in the front idle columns) */
+.noah-at.noah-rig { transform-origin: 50% 96%; filter: drop-shadow(0 7px 5px rgba(40,24,8,.32)); transition: none; will-change: left, top; }
+.noah-at.noah-rig.gone { opacity: 0; }
+.animal-at.walker.sprite { transition: none; }
+.animal-at.walker.sprite.fadein { animation: wfade .4s ease-out both; }
+.noah-at.noah-rig.wiggle { animation: wig91 .6s ease-in-out both; }
