@@ -1,12 +1,12 @@
 import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
   kindById, explorerById, sidekickById, defaultSave, RIGS
-} from "./data.js?v=10.4";
-import { WORLD } from "./world-data.js?v=10.4";
-import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=10.4";
-import { RIGS10 } from "./rigs10.js?v=10.4";
+} from "./data.js?v=10.4.1";
+import { WORLD } from "./world-data.js?v=10.4.1";
+import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=10.4.1";
+import { RIGS10 } from "./rigs10.js?v=10.4.1";
 
-const BUILD_ID = "10.4";
+const BUILD_ID = "10.4.1";
 const BUILD_LABEL = "Build v10 · Dec 5, 2026";
 /* Test-only route: the regression scripts open the game with ?test=1 to get a read-only hook.
    Normal players never get window.__bvDebug. Nothing is sent anywhere either way. */
@@ -286,10 +286,10 @@ function mapScreen() {
   return `
     <section class="screen map-screen">
       ${topbar("Voyage Map", "story")}
-      <img class="map-art" src="${art("frame3_map_noah_lit.jpg")}" alt="Juni points at the Voyage Map. Noah’s island shows the ark. Other islands stay locked in this sample." draggable="false">
+      <img class="map-art" src="${art("frame3_map_noah_lit.jpg")}" alt="Juni points at the Voyage Map. Noah’s land shows the ark. Other lands stay locked in this sample." draggable="false">
       <div class="map-panel">
-        <p>Only Noah’s island is open. You are playing as ${exp.name} with ${side.name}.</p>
-        <button class="btn btn-gold" data-act="to-story">Go to Noah’s island</button>
+        <p>Only Noah’s land is open. You are playing as ${exp.name} with ${side.name}.</p>
+        <button class="btn btn-gold" data-act="to-story">Go to Noah’s land</button>
       </div>
     </section>`;
 }
@@ -339,7 +339,7 @@ function stampScreen() {
       <div class="passport ${save.reducedMotion ? "reduced" : ""}">
         <div class="passport-book">
           <h2>You did it!</h2>
-          <p class="stamp-sub">You found every animal on Noah’s island.</p>
+          <p class="stamp-sub">You found every animal in Noah’s land.</p>
           <div class="stamp-wrap" id="stamp-wrap"><img class="stamp-art" src="${fin("stamp.webp")}" alt="Passport stamp with the ark and a dove." draggable="false"><span class="sparkles big" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div>
           <p class="stamp-label">Chapter 1 · Animal Tracks</p>
           <div class="verse-card small">

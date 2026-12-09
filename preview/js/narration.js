@@ -7,8 +7,8 @@
      ready – true once the ElevenLabs file (Desiree, mono 64 kbps) is generated and checked; a line set to false stays silent
    Scripture is exact KJV. Everything else is warm, simple wording for ages 4–10.
    The full script for review lives in /workspace/bible-voyage/narration-script.md. */
-import { VERSES, ROSTER, HUNT_ORDER } from "./data.js?v=10.4";
-import { WORLD } from "./world-data.js?v=10.4";
+import { VERSES, ROSTER, HUNT_ORDER } from "./data.js?v=10.4.1";
+import { WORLD } from "./world-data.js?v=10.4.1";
 
 const L = (id, text, speak, scene) => ({ id, text, speak: speak || text, file: `assets/voice/${id}.mp3`, ready: true, scene });
 const ref = (r) => r.replace(/^Genesis (\d+):(\d+)$/, (_, c, v) => `Genesis ${NUM[c] || c}, verse ${NUM[v] || v}.`);
@@ -39,6 +39,6 @@ export const NARRATION = [
   L("verse-gen716", VERSES.gen716.text, `${ref(VERSES.gen716.ref)} ${VERSES.gen716.text.replace("LORD", "Lord")}`, "The door shuts"),
   L("all-safe", "They are all safe in the ark! Stamp your passport.", null, "Stamp card"),
   // passport stamp
-  L("stamp", "You did it! You found every animal on Noah’s island.", null, "Passport stamp page")
+  L("stamp", "You did it! You found every animal in Noah’s land.", null, "Passport stamp page")
 ];
 export const LINE = Object.fromEntries(NARRATION.map((l) => [l.id, l]));
