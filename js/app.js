@@ -1,12 +1,12 @@
 import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
   kindById, explorerById, sidekickById, defaultSave, RIGS
-} from "./data.js?v=10.1";
-import { WORLD } from "./world-data.js?v=10.1";
-import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=10.1";
-import { RIGS10 } from "./rigs10.js?v=10.1";
+} from "./data.js?v=10.2";
+import { WORLD } from "./world-data.js?v=10.2";
+import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=10.2";
+import { RIGS10 } from "./rigs10.js?v=10.2";
 
-const BUILD_ID = "10.1";
+const BUILD_ID = "10.2";
 const BUILD_LABEL = "Build v10 · Dec 5, 2026";
 /* Test-only route: the regression scripts open the game with ?test=1 to get a read-only hook.
    Normal players never get window.__bvDebug. Nothing is sent anywhere either way. */
@@ -744,7 +744,7 @@ const keys = new Set();
 const brave = () => save.ageBand === "brave";
 
 function depth(y) { return WORLD.dMin + (WORLD.dMax - WORLD.dMin) * clamp((y - WORLD.yMin) / (WORLD.yMax - WORLD.yMin), 0, 1); }
-const V10_VIS = { noah: 265 };   // on-screen standing height at depth 1 (same as the v9.3 sheets); kids 221
+const V10_VIS = { noah: 265, shem: 262, ham: 266, japheth: 256, wife: 238, shemw: 242, hamw: 240, japhethw: 244 };   // on-screen standing height at depth 1 (same as the v9.3 sheets); kids 221
 const v10Cache = new Map();
 function v10Rig(id) {
   const r = BONES && RIGS10[id]; if (!r) return null;
@@ -1198,65 +1198,46 @@ function onWater(x, y) {
   const b = WORLD.bridge;
   return segDist(x, y, b.deck[0], b.deck[1]) > b.half + 8;
 }
-/* ---- v10.1: Noah's family goes into the ark with him (Genesis 7:7, 7:13): Noah, Shem, Ham, Japheth, Noah's wife and his sons' three wives.
-   Simple painted figures drawn as inline SVG (no photos, no likenesses), long robes, covered heads for the women. ---- */
+/* ---- v10.1/v10.2: Noah's family goes into the ark with him (Genesis 7:7, 7:13): Noah, Shem, Ham, Japheth, Noah's wife and his sons' three wives.
+   v10.2: they are painted and bone-rigged exactly like Noah and the explorers (same sheets pipeline, walk cycle, planted feet,
+   3/4 turns, ramp climb). Invented faces, no likenesses; the women are modestly dressed with covered heads and long hair. ---- */
 const FAMILY = [
-  { id: "shem",    name: "Shem",            sex: "m", sc: 0.97, robe: ["#d9c7a0", "#b49b6c"], sash: "#8a3f2b", skin: ["#d49a68", "#b97b4d"], hair: "#2c1c12", beard: 1 },
-  { id: "ham",     name: "Ham",             sex: "m", sc: 1.0,  robe: ["#9a7440", "#74522a"], sash: "#e0c36a", skin: ["#c58a5a", "#a96f43"], hair: "#1f140d", beard: 1 },
-  { id: "japheth", name: "Japheth",         sex: "m", sc: 0.95, robe: ["#8d9a63", "#66733f"], sash: "#7a4a2a", skin: ["#d9a272", "#bd8456"], hair: "#3a2415", beard: 0 },
-  { id: "wife",    name: "Noah’s wife",     sex: "f", sc: 0.9,  robe: ["#b0553f", "#85392a"], sash: "#e8d7a8", skin: ["#d6a070", "#bb8153"], scarf: ["#efe6cf", "#cdbf9a"], hair: "#6b6b6b" },
-  { id: "shemw",   name: "Shem’s wife",     sex: "f", sc: 0.9,  robe: ["#4f7f86", "#375d63"], sash: "#d8b86a", skin: ["#c98f5f", "#ad7447"], scarf: ["#f3ead2", "#d2c49e"], hair: "#241811" },
-  { id: "hamw",    name: "Ham’s wife",      sex: "f", sc: 0.88, robe: ["#c59a4a", "#9a742c"], sash: "#6f3b2a", skin: ["#b97f50", "#9d6639"], scarf: ["#e9a96b", "#c9824a"], hair: "#1b110b" },
-  { id: "japhethw", name: "Japheth’s wife", sex: "f", sc: 0.9,  robe: ["#7b6a98", "#58497a"], sash: "#e8d7a8", skin: ["#d9a678", "#bf8a5c"], scarf: ["#f0e4cc", "#cbb990"], hair: "#33201a" }
+  { id: "shem", name: "Shem" }, { id: "ham", name: "Ham" }, { id: "japheth", name: "Japheth" },
+  { id: "wife", name: "Noah\u2019s wife" }, { id: "shemw", name: "Shem\u2019s wife" }, { id: "hamw", name: "Ham\u2019s wife" }, { id: "japhethw", name: "Japheth\u2019s wife" }
 ];
-function famSVG(f, back) {
-  const g = `${f.id}${back ? "b" : "f"}`, W = f.sex === "f";
-  const hemY = W ? 151 : 143, legs = W ? "" : `<rect x="19" y="140" width="8" height="12" rx="3" fill="${f.skin[1]}"/><rect x="33" y="140" width="8" height="12" rx="3" fill="${f.skin[1]}"/>`;
-  const feet = `<g class="lf"><ellipse cx="23" cy="154" rx="7.5" ry="3.4" fill="#4b3020"/></g><g class="rf"><ellipse cx="37" cy="154" rx="7.5" ry="3.4" fill="#4b3020"/></g>`;
-  const robe = `M16 55 Q30 48 44 55 L49 102 Q52 128 53 ${hemY} Q30 ${hemY + 6} 7 ${hemY} Q8 128 11 102 Z`;
-  const sleeve = (x) => `<path d="M${x ? 44 : 16} 55 Q${x ? 52 : 8} 68 ${x ? 51 : 9} 93 L${x ? 44 : 16} 94 Q${x ? 43 : 17} 74 ${x ? 38 : 22} 61 Z" fill="${f.robe[1]}"/><circle cx="${x ? 47.5 : 12.5}" cy="96" r="4.2" fill="${f.skin[0]}"/>`;
-  let head = "";
-  if (W) {
-    head = back
-      ? `<path d="M15 36 Q13 12 30 11 Q47 12 45 36 Q47 56 41 64 L30 58 L19 64 Q13 56 15 36Z" fill="url(#c${g})"/><path d="M30 14 Q31 40 30 58" stroke="rgba(0,0,0,.15)" stroke-width="1.2" fill="none"/>`
-      : `<path d="M15 36 Q13 12 30 11 Q47 12 45 36 Q47 56 41 64 L30 58 L19 64 Q13 56 15 36Z" fill="url(#c${g})"/><ellipse cx="30" cy="34" rx="9.8" ry="12" fill="url(#s${g})"/><path d="M20.5 27 Q30 18 39.5 27 Q36 22 30 22 Q24 22 20.5 27Z" fill="url(#c${g})"/>`;
-  } else {
-    head = back
-      ? `<ellipse cx="30" cy="32" rx="12.4" ry="13.6" fill="url(#s${g})"/><path d="M17.6 33 Q16 14 30 14 Q44 14 42.4 33 Q41 40 36 42 Q30 38 24 42 Q19 40 17.6 33Z" fill="${f.hair}"/>`
-      : `<ellipse cx="30" cy="33" rx="12" ry="13.5" fill="url(#s${g})"/><path d="M17.8 31 Q16 14 30 14 Q44 14 42.2 31 Q40 22 30 22 Q20 22 17.8 31Z" fill="${f.hair}"/>${f.beard ? `<path d="M19.5 37 Q30 53 40.5 37 Q41 46 30 49.5 Q19 46 19.5 37Z" fill="${f.hair}"/>` : ""}`;
-  }
-  const face = back ? "" : `<circle cx="25.6" cy="33" r="1.5" fill="#2b1a10"/><circle cx="34.4" cy="33" r="1.5" fill="#2b1a10"/><path d="M26.4 ${f.beard ? 40 : 39.5} Q30 ${f.beard ? 42.5 : 42.5} 33.6 ${f.beard ? 40 : 39.5}" stroke="#7a3b2a" stroke-width="1.3" fill="none" stroke-linecap="round"/><ellipse cx="22.5" cy="37" rx="2.4" ry="1.5" fill="rgba(220,110,90,.28)"/><ellipse cx="37.5" cy="37" rx="2.4" ry="1.5" fill="rgba(220,110,90,.28)"/>`;
-  const defs = `<defs><linearGradient id="r${g}" x1="0" x2="1"><stop offset="0" stop-color="${f.robe[0]}"/><stop offset="1" stop-color="${f.robe[1]}"/></linearGradient><linearGradient id="s${g}" x1="0" x2="1"><stop offset="0" stop-color="${f.skin[0]}"/><stop offset="1" stop-color="${f.skin[1]}"/></linearGradient>${W ? `<linearGradient id="c${g}" x1="0" x2="1"><stop offset="0" stop-color="${f.scarf[0]}"/><stop offset="1" stop-color="${f.scarf[1]}"/></linearGradient>` : ""}</defs>`;
-  return `<svg class="${back ? "vb" : "vf"}" viewBox="0 0 60 160" preserveAspectRatio="xMidYMax meet" aria-hidden="true">${defs}<ellipse cx="30" cy="155" rx="21" ry="4" fill="rgba(40,24,8,.28)"/>${legs}${feet}
-    <g class="fbody"><path d="${robe}" fill="url(#r${g})"/><path d="M30 60 Q31 100 ${W ? 30 : 30} ${hemY}" stroke="rgba(0,0,0,.12)" stroke-width="1.3" fill="none"/>
-    ${sleeve(0)}${sleeve(1)}<path d="M12 90 Q30 97 48 90 L47.4 98 Q30 105 12.6 98Z" fill="${f.sash}"/></g>
-    <rect x="25.5" y="44" width="9" height="11" rx="3" fill="${f.skin[1]}"/>${head}${face}</svg>`;
-}
 let fam = [];
 function famReset() { for (const f of fam) if (f.el) f.el.remove(); fam = []; }
 function famMake() {
-  fam = FAMILY.map((spec, i) => ({ spec, i, x: ARK.noah.x, y: ARK.noah.y, px: ARK.noah.x, py: ARK.noah.y, going: false, moving: false, dist: 0, face: 1, vx: 0, vy: 0, fade: 0, state: "stand", way: null, delay: 0, ready: false, el: null, view: "front" }));
+  fam = FAMILY.map((spec, i) => ({ ...newPose(), spec, i, x: ARK.noah.x, y: ARK.noah.y, px: ARK.noah.x, py: ARK.noah.y, going: false, moving: false, dist: 0, face: -1, vx: 0, vy: 0, fade: 0, state: "stand", way: null, delay: 0, ready: false, el: null,
+    deep: true, rampUp: true, view: "front", pv: "front", rig: v10Rig(spec.id), _w: 0 }));
 }
 function famMount() {
   if (!els || !els.world) return;
   for (const f of fam) {
     if (f.el && f.el.isConnected) continue;
-    if (f.state === "in") continue;
+    if (f.state === "in" || !f.rig) continue;
     const el = document.createElement("div");
-    el.className = "fam-at"; el.dataset.id = f.spec.id; el.setAttribute("role", "img"); el.setAttribute("aria-label", f.spec.name + ", with Noah");
-    el.innerHTML = `<div class="fam-in">${famSVG(f.spec, false)}${famSVG(f.spec, true)}</div>`;
-    el.style.opacity = "0"; el._op = "0";
+    el.className = "sprite fam-at"; el.dataset.id = f.spec.id; el.setAttribute("role", "img"); el.setAttribute("aria-label", f.spec.name + ", with Noah");
+    el.style.opacity = "0"; el._op = "0"; el._w = 0; el._bgf = null; el._to = null;
     els.world.appendChild(el); f.el = el; f._op = undefined;
   }
 }
-function famRampBoost(y) { return y < WORLD.yMin ? 1 + 0.22 * clamp((WORLD.yMin - y) / Math.max(1, WORLD.yMin - ARK.door.y), 0, 1) : 1; }
+function famPreload() {   // decode the family's three walking views just before they appear (they load on demand, never at game start)
+  for (const f of fam) {
+    if (!f.rig) continue;
+    for (const v of ["front", "side", "back"]) {
+      const file = f.rig.views[v] && f.rig.views[v].file; if (!file || sheetCache.has(file)) continue;
+      const im = new Image(); im.src = `assets/walk/${file}?v=${BUILD_ID}`; sheetCache.set(file, im); if (im.decode) im.decode().catch(() => {});
+    }
+  }
+}
 /* the family waits in a loose group beside Noah, facing the animals, and files up the ramp behind him */
 function famStandSpots() {
-  const base = [[34, 40], [66, 26], [96, 44], [50, 76], [82, 80], [22, 98], [108, 92]];
+  const base = [[26, 12], [60, 6], [92, 14], [2, 44], [38, 48], [72, 46], [104, 52]];   // two loose rows beside Noah, staggered so every face shows
   return base.map(([dx, dy]) => freeNear(ARK.noah.x + dx, ARK.noah.y + dy, 14));
 }
 function famStart() {
-  famReset(); famMake();
+  famReset(); famMake(); famPreload();
   const spots = famStandSpots();
   fam.forEach((f, i) => { f.x = f.px = spots[i].x; f.y = f.py = spots[i].y; f.face = -1; });
   famMount();
@@ -1272,6 +1253,7 @@ function famStepAll(dt, phase) {
   for (const f of fam) {
     if (f.state === "in") continue;
     allIn = false;
+    if (f.rig) updatePose(f, f.vx, f.vy, f.moving, dt);
     f.moving = false; f.vx = 0; f.vy = 0;
     if (f.state === "stand") { f.fade = Math.min(1, f.fade + dt / 0.7); if (phase === "family-up" || phase === "family-in") { f.state = "up"; } }
     if (f.state === "up") {
@@ -1296,18 +1278,9 @@ function famStepAll(dt, phase) {
 }
 function famDraw() {
   if (!fam.length || !els) return;
-  const nr = noahRig(), vis = nr ? nr.hw * (nr.vis || 0.9) : NOAH_H * 0.9;
   for (const f of fam) {
-    if (!f.el || f.state === "in") continue;
-    const X = rx(f), Y = ry(f), d = depthX(Y) * famRampBoost(Y), h = vis * d * f.spec.sc, w = h * 0.4;
-    const st = f.el.style;
-    st.width = w.toFixed(1) + "px"; st.height = h.toFixed(1) + "px";
-    st.left = (X - w / 2).toFixed(1) + "px"; st.top = (Y - h * 0.98).toFixed(1) + "px";
-    st.zIndex = String(Math.round(Y) + 1);
-    const o = f.fade.toFixed(3); if (f._op !== o) { st.opacity = o; f._op = o; }
-    const v = f.moving && f.vy < -0.15 ? "back" : f.state === "up" || f.state === "enter" ? (f.ready ? "back" : "back") : "front";
-    if (f.el.dataset.v !== v) f.el.dataset.v = v;
-    const wk = f.moving ? "1" : "0"; if (f.el.dataset.walk !== wk) f.el.dataset.walk = wk;
+    if (!f.el || f.state === "in" || !f.rig) continue;
+    placeSprite(f.el, f.rig, f, frameFor(f.rig, f));
   }
 }
 function famForceIn() { for (const f of fam) { f.state = "in"; f.fade = 0; if (f.el) f.el.style.opacity = "0"; } }
@@ -1618,12 +1591,12 @@ function layoutCam(snap) {
   const boarding = board && board.phase !== "end";
   const noahUp = boarding && (board.phase === "noah" || board.phase === "door") && noahW.rig && noahW.rig.v10;
   if (noahUp) { hx = ARK.rampLow.x * 0.5 + ARK.door.x * 0.5; hy = ARK.rampLow.y * 0.5 + ARK.door.y * 0.5 + 40; }   // v10: hold on Noah's climb
-  else if (boarding) { hx = Math.min(hx, 330); hy = Math.min(hy, 300); }   // frame the ark, the ramp and Noah
+  else if (boarding) { hx = Math.min(hx, 346); hy = Math.min(hy, 300); }   // frame the ark, the ramp and Noah
   else if (parade.length && !hero.moving) hx += lineBias(w / Math.max(cam.s, 0.01), hx);   // standing still: lean the view toward the line behind
   // phones: 1.3x the field height; wide desktop windows zoom in so the world stays several screens wide
   cam.s = Math.min(Math.max(h * 1.3 / WORLD.H, w * 3.1 / WORLD.W), h * 2.6 / WORLD.H);
   // v9.3: ease in closer on the ramp while the animals and Noah board, so the walk up the planks reads (eases back out after)
-  const zt = cam.forceZ || (boarding && !save.reducedMotion ? (h > w ? 1.9 : 1.45) * (noahUp ? 1.2 : 1) : 1);   // forceZ: test-only close-up for clips
+  const zt = cam.forceZ || (boarding && !save.reducedMotion ? (h > w ? 1.7 : 1.45) * (noahUp ? 1.2 : 1) : 1);   // forceZ: test-only close-up for clips
   cam.z = cam.z || 1; cam.z += (zt - cam.z) * (1 - Math.exp(-Math.min(lastDt, 0.05) * 1.8)); if (Math.abs(cam.z - zt) < 0.002) cam.z = zt;
   cam.s *= cam.z;
   const vw = w / cam.s, vh = h / cam.s;
@@ -1829,7 +1802,7 @@ function updatePose(who, vx, vy, moving, dt) {
 const TURN_T = 0.16, FLIP_T = 0.1;
 // v9.3: rigs built with planted feet export `stride` (ground covered per cycle / cell height), so legs lock to distance and hooves don't skate
 // v10: Noah grows a little as he climbs (up to +22% at the door) so his walk up the planks reads; his stride grows with him
-function rampBoost(who, y) { return who === noahW && noahW.rig && noahW.rig.v10 && y < WORLD.yMin ? 1 + 0.22 * clamp((WORLD.yMin - y) / Math.max(1, WORLD.yMin - ARK.door.y), 0, 1) : 1; }
+function rampBoost(who, y) { return (who === noahW || who.rampUp) && who.rig && who.rig.v10 && y < WORLD.yMin ? 1 + 0.22 * clamp((WORLD.yMin - y) / Math.max(1, WORLD.yMin - ARK.door.y), 0, 1) : 1; }
 function gaitCycle(rig, who) {
   if (rig.v10) return (who.view === "side" ? rig.stride : rig.strideV) * rig.hw * (who.deep ? depthX : depth)(who.y) * rampBoost(who, who.y);   // baked, so planted feet stay put
   return (rig.stride || (rig.kind === "biped" ? 0.8 : 0.62)) * rig.hw * (who.deep ? depthX : depth)(who.y) * (who.view === "side" ? 1 : 0.8); }
@@ -2056,7 +2029,7 @@ if (TEST) {
     get parade() { return parade.map((m) => ({ id: m.id, mate: m.mate, state: m.state, slot: m.slot, x: m.x, y: m.y, moving: m.moving, view: m.view, face: m.face, col: m.col, row: m.row, ph: m.ph, dist: m.dist, alt: m.alt, vx: m.vx, vy: m.vy, turn: m.turn, sw: m.sw, kind: m.rig && m.rig.kind, file: m.rig && m.rig.file, hw: m.rig && m.rig.hw, walkN: m.rig && m.rig.walkN, frac: m.rig && (m.rig.v10 ? m.rig.vis : (RIG_IDLE_H[m.id] || m.rig.h) / m.rig.h), v10: !!(m.rig && m.rig.v10), strideV: m.rig && m.rig.strideV, fade: m.fade, zY: m.zY, flipT: m.flipT, stride: m.rig && m.rig.stride, ar: m.rig && m.rig.w / m.rig.h, onRamp: !!m.onRamp, z: m.el ? +m.el.style.zIndex : null, op: m.el ? m.el.style.opacity : null, idx: parade.indexOf(m) })); },
     paradeFx: () => parade.map((m) => [m.id + (m.mate ? "*" : ""), m.state, m.el ? +getComputedStyle(m.el).opacity : -1, !!(m.el && m.el.isConnected), document.querySelectorAll(`.animal-at.walker[data-id="${m.id}"]${m.mate ? '[data-mate="1"]' : ":not([data-mate])"}`).length]),
     get board() { return board ? { phase: board.phase, lit: board.lit, next: board.next, forced: !!board.forced } : null; },
-    get family() { return fam.map((f) => ({ id: f.spec.id, state: f.state, x: f.x, y: f.y, fade: f.fade, vis: !!(f.el && f.el.isConnected) })); },
+    get family() { return fam.map((f) => ({ id: f.spec.id, state: f.state, x: f.x, y: f.y, fade: f.fade, vis: !!(f.el && f.el.isConnected), view: f.view, col: f.col, moving: f.moving, rig: !!(f.rig && f.rig.v10), bg: f.el ? f.el.style.backgroundImage : "" })); },
     bumpBoardT: (sec) => { if (board) board.T += sec; },   // test-only: skips ahead on the boarding clock to prove the 90 s safety net
     get caps() { return capLog.slice(); },
     goToArk: () => goToArk(), get homeProg() { return homeProg; }, get homeIdle() { return homeIdle; }, homeMode: () => homeMode(),
