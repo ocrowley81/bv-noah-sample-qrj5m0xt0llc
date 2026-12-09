@@ -2,7 +2,7 @@
    - everything the game shows is saved on the first visit (walk sheets right after the rest),
    - saved files are served first (the build number in the cache name keeps them fresh),
    - the page itself and version.json still check the network first, so a new build shows up. */
-const CACHE = "bv-preview-v10.4";
+const CACHE = "bv-preview-v10.4.1";
 const CORE = [
  "./",
  "./index.html",
