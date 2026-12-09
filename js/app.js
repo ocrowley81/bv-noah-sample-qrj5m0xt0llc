@@ -1,12 +1,12 @@
 import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
   kindById, explorerById, sidekickById, defaultSave, RIGS
-} from "./data.js?v=10.2";
-import { WORLD } from "./world-data.js?v=10.2";
-import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=10.2";
-import { RIGS10 } from "./rigs10.js?v=10.2";
+} from "./data.js?v=10.3";
+import { WORLD } from "./world-data.js?v=10.3";
+import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=10.3";
+import { RIGS10 } from "./rigs10.js?v=10.3";
 
-const BUILD_ID = "10.2";
+const BUILD_ID = "10.3";
 const BUILD_LABEL = "Build v10 · Dec 5, 2026";
 /* Test-only route: the regression scripts open the game with ?test=1 to get a read-only hook.
    Normal players never get window.__bvDebug. Nothing is sent anywhere either way. */
@@ -2032,6 +2032,7 @@ if (TEST) {
     get family() { return fam.map((f) => ({ id: f.spec.id, state: f.state, x: f.x, y: f.y, fade: f.fade, vis: !!(f.el && f.el.isConnected), view: f.view, col: f.col, moving: f.moving, rig: !!(f.rig && f.rig.v10), bg: f.el ? f.el.style.backgroundImage : "" })); },
     bumpBoardT: (sec) => { if (board) board.T += sec; },   // test-only: skips ahead on the boarding clock to prove the 90 s safety net
     get caps() { return capLog.slice(); },
+    gaitLive: () => parade.map((m) => ({ id: m.id, mate: m.mate, ph: m.ph, dist: m.dist, moving: m.moving, state: m.state, cyc: m.rig ? gaitCycle(m.rig, m) : 0, view: m.view, col: m.col, y: m.y })),   // test-only: legs locked to distance walked
     goToArk: () => goToArk(), get homeProg() { return homeProg; }, get homeIdle() { return homeIdle; }, homeMode: () => homeMode(),
     get noah() { return { x: noahW.x, y: noahW.y, state: noahW.state, view: noahW.view, row: noahW.row, col: noahW.col, ph: noahW.ph, dist: noahW.dist, moving: noahW.moving, fade: noahW.fade, waveT: noahW.waveT, face: noahW.face, hw: noahW.rig && noahW.rig.hw }; },
     freeze: (on) => { frozen = !!on; }, zoom: (z) => { cam.forceZ = z || 0; },
