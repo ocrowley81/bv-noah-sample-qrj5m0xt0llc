@@ -1,12 +1,12 @@
 import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
   kindById, explorerById, sidekickById, defaultSave, RIGS
-} from "./data.js?v=10.3";
-import { WORLD } from "./world-data.js?v=10.3";
-import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=10.3";
-import { RIGS10 } from "./rigs10.js?v=10.3";
+} from "./data.js?v=10.4";
+import { WORLD } from "./world-data.js?v=10.4";
+import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=10.4";
+import { RIGS10 } from "./rigs10.js?v=10.4";
 
-const BUILD_ID = "10.3";
+const BUILD_ID = "10.4";
 const BUILD_LABEL = "Build v10 · Dec 5, 2026";
 /* Test-only route: the regression scripts open the game with ?test=1 to get a read-only hook.
    Normal players never get window.__bvDebug. Nothing is sent anywhere either way. */
@@ -981,8 +981,11 @@ const BODY_W = (id) => (ANIMAL_H[id] || 180) * (SIDE_AR[id] || 0.8);
 const STAGGER = (id) => 0.45 * BODY_W(id);   // the mate walks this far behind its partner (and to one side), so a big pair never stacks into one
 const LAT_OF = (id) => LAT + 0.18 * BODY_W(id);
 function slotGap(slot) {   // trail distance (at depth 1) from the explorer back to pair number `slot`
-  let g = LEAD_GAP + BODY_W(save.found[0] || "ox") * 0.3;
-  for (let i = 1; i <= slot; i++) g += 0.5 * (BODY_W(save.found[i - 1]) + BODY_W(save.found[i])) + STAGGER(save.found[i - 1]) + 22;
+  // v10.4: the first pair walks clear of the friend (the donkey and the sheep used to overlap), and pairs keep more room
+  const k = rigFor(save.sidekick || "pip", "pip"), fly = k.kind === "bird", first = save.found[0] || "ox";
+  const friendBack = fly ? 0 : 120 + 0.5 * BODY_W(save.sidekick || "olive");
+  let g = Math.max(LEAD_GAP + BODY_W(first) * 0.3, friendBack + 0.5 * BODY_W(first) + 45);
+  for (let i = 1; i <= slot; i++) g += 0.5 * (BODY_W(save.found[i - 1]) + BODY_W(save.found[i])) + STAGGER(save.found[i - 1]) + 40;
   return g;
 }
 let parade = [];                // members: { id, mate, slot, side, x, y, px, py, face, dist, state, el, aw, ... }
@@ -1117,10 +1120,18 @@ function moveMember(m, tx, ty, dt, opts = {}) {
 }
 /* v9.3: decode every walk sheet up front (once), so the first time a pair or Noah appears there is no decode hitch */
 const sheetCache = new Map();
+function buildTag() {   // v10.4: a small, always-visible build label so a screen recording shows which build it is
+  if (document.getElementById("buildTag")) return;
+  const t = document.createElement("div"); t.id = "buildTag"; t.setAttribute("aria-hidden", "true");
+  t.textContent = `Build v${BUILD_ID}${location.pathname.includes("/preview/") ? " preview" : ""}`;
+  t.style.cssText = "position:fixed;left:6px;bottom:calc(6px + env(safe-area-inset-bottom));z-index:99999;font:600 11px/1.2 system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.45);padding:2px 6px;border-radius:6px;pointer-events:none;letter-spacing:.2px";
+  document.body.appendChild(t);
+}
+buildTag();
 function preloadSheets() {
   // v10: the side / front / back sheets of everyone in the level; the 3/4 turn sheets load the first time they are shown
-  const sheetsOf = (id) => { const r = v10Rig(id); return r ? ["side", "front", "back"].map((v) => r.views[v] && r.views[v].file).filter(Boolean) : RIGS[id] ? [RIGS[id].file] : []; };
-  const files = new Set([...sheetsOf("noah"), ...sheetsOf(save.explorer || "juni"), ...sheetsOf(save.sidekick || "pip"), ...HUNT_ORDER.flatMap(sheetsOf)]);
+  const sheetsOf = (id, all) => { const r = v10Rig(id); return r ? (all ? Object.keys(r.views) : ["side", "front", "back"]).map((v) => r.views[v] && r.views[v].file).filter(Boolean) : RIGS[id] ? [RIGS[id].file] : []; };
+  const files = new Set([...sheetsOf("noah", true), ...sheetsOf(save.explorer || "juni", true), ...sheetsOf(save.sidekick || "pip", true), ...HUNT_ORDER.flatMap((id) => sheetsOf(id))]);
   for (const f of files) {
     if (sheetCache.has(f)) continue;
     const im = new Image(); im.src = `assets/walk/${f}?v=${BUILD_ID}`; sheetCache.set(f, im);
@@ -1139,7 +1150,7 @@ function stepParade(dt) {
   const lc = ptrail[ptrail.length - 1];
   if (!lc || hyp(hero.x - lc.x, hero.y - lc.y) > 6) { ptrail.push({ x: hero.x, y: hero.y }); if (ptrail.length > 420) ptrail.shift(); }
   const dh = depth(hero.y), have = trailLen();
-  let joinedNow = false;
+  let joinedNow = false; const goals = [];
   for (const m of parade) {
     if (m.state === "in") continue;
     m.vx = 0; m.vy = 0;
@@ -1168,7 +1179,22 @@ function stepParade(dt) {
     if (hyp(tx - m.x, ty - m.y) > 1100) {   // far behind (a jump on the map): catch up out of sight
       const q = freeNear(tx, ty, 40); m.x = m.px = q.x; m.y = m.py = q.y; m.going = false; continue;
     }
-    moveMember(m, tx, ty, dt);
+    goals.push({ m, tx, ty });
+  }
+  // v10.4: keep followers from stacking on one another where the trail bends back (the targets push apart a little)
+  for (let it = 0; it < 3; it++) for (let i = 0; i < goals.length; i++) for (let j = i + 1; j < goals.length; j++) {
+    const a = goals[i], c = goals[j], r = 0.28 * (BODY_W(a.m.id) + BODY_W(c.m.id)) * depth(0.5 * (a.ty + c.ty));
+    // measure both where they are and where they are headed (a follower lags its target a little)
+    const dT = hyp(c.tx - a.tx, (c.ty - a.ty) / 0.6), dN = hyp(c.m.x - a.m.x, (c.m.y - a.m.y) / 0.6), useN = dN < dT;
+    let dx = useN ? c.m.x - a.m.x : c.tx - a.tx, dy = (useN ? c.m.y - a.m.y : c.ty - a.ty) / 0.6; const d = Math.min(dT, dN);
+    if (d >= r) continue;
+    if (d < 0.01) { dx = 1; dy = 0; } else { dx /= d; dy /= d; }
+    const push = 0.5 * (r - d), ax = a.tx - dx * push, ay = a.ty - dy * push * 0.6, cx = c.tx + dx * push, cy = c.ty + dy * push * 0.6;
+    if (!blocked(ax, ay)) { a.tx = ax; a.ty = ay; }
+    if (!blocked(cx, cy)) { c.tx = cx; c.ty = cy; }
+  }
+  for (const g of goals) {
+    moveMember(g.m, g.tx, g.ty, dt);
   }
   // v9.1: every walker runs the pet's pose code (view with hysteresis, squash-turn, spring sway when it stops)
   for (const m of parade) {
@@ -1297,7 +1323,7 @@ function startBoarding() {
 }
 /* v9.3 boarding: each pair walks to the foot of the ramp, steps up it single file on the planks (their walk keeps going,
    legs locked to distance), and fades into the dark doorway over its last stretch, so nobody pops. ~15 s in all. */
-const RAMP_FADE = 42;   // world px before the doorway over which a walker fades into the dark (about 0.45 s up the stairs)
+const RAMP_FADE = 16;   // v10.4: walkers fade only in the last stretch into the dark doorway (42 made them vanish about halfway up the ramp)
 function boardRoute(m) {
   const d = depthX(ARK.rampLow.y);
   const foot = { x: ARK.foot.x + m.side * 6, y: ARK.foot.y + (m.mate ? 5 : 0) };
@@ -1510,6 +1536,7 @@ function goToArk() {
   hero.x = ARK.heroAt.x; hero.y = ARK.heroAt.y; hero.px = hero.x; hero.py = hero.y; path = []; pendingFind = null; keys.clear();
   return true;
 }
+goToArk.fallback = () => { hero.x = ARK.heroAt.x; hero.y = ARK.heroAt.y; hero.px = hero.x; hero.py = hero.y; path = []; pendingFind = null; keys.clear(); };
 const HOME_NUDGE = 7, HOME_AUTO = 16;   // seconds standing still before the button glows and the narrator reminds; before the explorer walks home herself
 const HOME_PROGRESS = 25;   // seconds without getting any closer to the ark (even while tapping) before the explorer is led home
 let homeLead = false;   // set when the game itself leads the explorer home: taps and keys cannot pull her away until she is at the ark
@@ -1670,7 +1697,17 @@ function step(dt) {
     if (Math.abs(vx) > 0.2) hero.face = vx > 0 ? 1 : -1;
   }
   const moved = hyp(hero.x - ox, hero.y - oy);
-  hero.moving = moved > 0.01 || path.length > 0;
+  // v10.4: "moving" means really moving (with a short grace so a one-step hitch never flashes the idle pose).
+  // Before, a path the explorer could not follow kept him in a frozen walk pose.
+  if (moved > 0.01) { hero.still = 0; hero.stuck = 0; if (moved > 1) hero.unstuck = 0; }
+  else { hero.still = (hero.still || 0) + dt; if (path.length && (hero.stuck = (hero.stuck || 0) + dt) > 0.45) {
+      const end = path[path.length - 1]; hero.stuck = 0; hero.unstuck = (hero.unstuck || 0) + 1;
+      // first try a fresh route; if that fails too, give up the route (and when the game is leading her home, set her at the ark)
+      const np = hero.unstuck < 3 ? findPath(hero.x + (Math.random() - 0.5) * 8, hero.y + (Math.random() - 0.5) * 8, end.x, end.y) : null;
+      if (np && np.length) path = np;
+      else { path = []; hero.unstuck = 0; if (homeLead && homeMode()) goToArk.fallback(); }
+    } }
+  hero.moving = moved > 0.01 || hero.still < 0.09;
   updatePose(hero, (hero.x - ox) / (dt || 0.016), (hero.y - oy) / (dt || 0.016), moved > 0.01, dt);
   hero.dist += moved;
   advanceGait(rigFor(save.explorer || "juni", "juni"), hero, moved);
@@ -1789,6 +1826,12 @@ function updatePose(who, vx, vy, moving, dt) {
     who.swv += (-38 * who.sw - 4.2 * who.swv) * h; who.sw += who.swv * h;
     if (Math.abs(who.sw) < 0.02 && Math.abs(who.swv) < 0.05) { who.sw = 0; who.swv = 0; }
   }
+  // v10.4: on stopping, finish the step (to the next both-feet-down pose) before the idle loop takes over
+  if (moving) who.settle = 0.2;
+  else if (who.settle > 0 && who.ph != null) {
+    who.settle -= dt; const tgt = Math.ceil(who.ph * 2 - 1e-6) / 2, adv = Math.min(tgt - who.ph, dt * 2.6);
+    who.ph = (who.ph + Math.max(0, adv)) % 1; if (adv <= 1e-4 || who.settle <= 0) who.settle = 0;
+  }
   who.was = moving;
   // squash-turn: a quick narrow-and-back on every view change or face flip, so turning reads as turning
   if (who.view !== who.pv || (who.view === "side" && who.face !== who.pf)) {
@@ -1832,6 +1875,7 @@ function frameFor(rig, who) {
       return base + 3 + Math.floor((e - 0.3) * 10) % 6;
     }
     if (who === noahW) who.waveOn = false;
+    if (!who.moving && who.settle > 0 && !save.reducedMotion) return Math.floor(who.ph * walkN) % walkN;   // v10.4: finishing the step
     if (!who.moving) return save.reducedMotion ? rig.walkN : rig.walkN + Math.floor(((who.idleT || 0) / 3.2) * rig.idleN) % rig.idleN;   // reduce motion: hold the neutral pose
     return Math.floor(who.ph * walkN) % walkN;
   }
@@ -2032,7 +2076,7 @@ if (TEST) {
     get family() { return fam.map((f) => ({ id: f.spec.id, state: f.state, x: f.x, y: f.y, fade: f.fade, vis: !!(f.el && f.el.isConnected), view: f.view, col: f.col, moving: f.moving, rig: !!(f.rig && f.rig.v10), bg: f.el ? f.el.style.backgroundImage : "" })); },
     bumpBoardT: (sec) => { if (board) board.T += sec; },   // test-only: skips ahead on the boarding clock to prove the 90 s safety net
     get caps() { return capLog.slice(); },
-    gaitLive: () => parade.map((m) => ({ id: m.id, mate: m.mate, ph: m.ph, dist: m.dist, moving: m.moving, state: m.state, cyc: m.rig ? gaitCycle(m.rig, m) : 0, view: m.view, col: m.col, y: m.y })),   // test-only: legs locked to distance walked
+    gaitLive: () => parade.map((m) => ({ id: m.id, mate: m.mate, ph: m.ph, dist: m.dist, moving: m.moving, state: m.state, cyc: m.rig ? gaitCycle(m.rig, m) : 0, view: m.view, col: m.col, y: m.y, x: m.x, bw: BODY_W(m.id) * depth(m.y) })),   // test-only: legs locked to distance walked
     goToArk: () => goToArk(), get homeProg() { return homeProg; }, get homeIdle() { return homeIdle; }, homeMode: () => homeMode(),
     get noah() { return { x: noahW.x, y: noahW.y, state: noahW.state, view: noahW.view, row: noahW.row, col: noahW.col, ph: noahW.ph, dist: noahW.dist, moving: noahW.moving, fade: noahW.fade, waveT: noahW.waveT, face: noahW.face, hw: noahW.rig && noahW.rig.hw }; },
     freeze: (on) => { frozen = !!on; }, zoom: (z) => { cam.forceZ = z || 0; },
