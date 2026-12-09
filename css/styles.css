@@ -1145,3 +1145,20 @@ img { max-width: 100%; display: block; }
 .animal-at.walker.sprite { transition: none; }
 .animal-at.walker.sprite.fadein { animation: wfade .4s ease-out both; }
 .noah-at.noah-rig.wiggle { animation: wig91 .6s ease-in-out both; }
+/* v10.1: Noah's family (simple painted figures, inline SVG). Never tappable, so they can never swallow a tap meant for walking. */
+.fam-at { position: absolute; pointer-events: none; will-change: left, top; transform-origin: 50% 100%; }
+.fam-at .fam-in { width: 100%; height: 100%; transform-origin: 50% 100%; filter: drop-shadow(0 6px 4px rgba(40,24,8,.3)); }
+.fam-at svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
+.fam-at .vb { display: none; }
+.fam-at[data-v="back"] .vf { display: none; }
+.fam-at[data-v="back"] .vb { display: block; }
+.fam-at[data-walk="1"] .fam-in { animation: famwalk .55s ease-in-out infinite; }
+.fam-at[data-walk="1"] .lf { animation: famfoot .55s ease-in-out infinite; }
+.fam-at[data-walk="1"] .rf { animation: famfoot .55s ease-in-out -.275s infinite; }
+.fam-at[data-walk="0"] .fam-in { animation: famidle 3.4s ease-in-out infinite; }
+@keyframes famwalk { 0%,100% { transform: translateY(0) rotate(-1.2deg); } 50% { transform: translateY(-2.5%) rotate(1.2deg); } }
+@keyframes famfoot { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes famidle { 0%,100% { transform: scaleY(1); } 50% { transform: scaleY(1.012); } }
+.reduced .fam-at .fam-in, .reduced .fam-at .lf, .reduced .fam-at .rf { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .fam-at .fam-in, .fam-at .lf, .fam-at .rf { animation: none !important; } }
+.tool-ark { background: linear-gradient(#ffe38a, #e0b03a); color: #1f4f55; min-width: 104px; }

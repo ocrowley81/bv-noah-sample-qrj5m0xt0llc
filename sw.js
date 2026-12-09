@@ -2,7 +2,7 @@
    - everything the game shows is saved on the first visit (walk sheets right after the rest),
    - saved files are served first (the build number in the cache name keeps them fresh),
    - the page itself and version.json still check the network first, so a new build shows up. */
-const CACHE = "bv-noah-sample-v10";
+const CACHE = "bv-preview-v10.1";
 const CORE = [
  "./",
  "./index.html",
@@ -206,7 +206,8 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
+    // v10.1 preview: only ever clean up this preview's own old caches. Caches are shared by the whole site, so the live game's cache (bv-noah-sample-*) must never be touched from here.
+    await Promise.all(keys.filter((k) => k.startsWith("bv-preview-") && k !== CACHE).map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
 });

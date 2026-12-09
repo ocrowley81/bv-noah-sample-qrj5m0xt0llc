@@ -13,6 +13,10 @@ export const VERSES = {
     ref: "Genesis 6:22",
     text: "Thus did Noah; according to all that God commanded him, so did he."
   },
+  gen77: {
+    ref: "Genesis 7:7",
+    text: "And Noah went in, and his sons, and his wife, and his sons’ wives with him, into the ark, because of the waters of the flood."
+  },
   gen716: {
     ref: "Genesis 7:16",
     text: "And they that went in, went in male and female of all flesh, as God had commanded him: and the LORD shut him in."

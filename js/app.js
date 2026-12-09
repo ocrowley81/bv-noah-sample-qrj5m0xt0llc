@@ -1,12 +1,12 @@
 import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
   kindById, explorerById, sidekickById, defaultSave, RIGS
-} from "./data.js?v=10";
-import { WORLD } from "./world-data.js?v=10";
-import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=10";
-import { RIGS10 } from "./rigs10.js?v=10";
+} from "./data.js?v=10.1";
+import { WORLD } from "./world-data.js?v=10.1";
+import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=10.1";
+import { RIGS10 } from "./rigs10.js?v=10.1";
 
-const BUILD_ID = "10";
+const BUILD_ID = "10.1";
 const BUILD_LABEL = "Build v10 · Dec 5, 2026";
 /* Test-only route: the regression scripts open the game with ?test=1 to get a read-only hook.
    Normal players never get window.__bvDebug. Nothing is sent anywhere either way. */
@@ -61,8 +61,9 @@ function go(name) {
   render();
 }
 
+const capLog = [];
 function setCaption(text) {
-  caption = text;
+  caption = text; if (TEST && capLog[capLog.length - 1] !== text) capLog.push(text);
   const p = $("#cap");
   if (p) p.textContent = text;
 }
@@ -324,7 +325,8 @@ function huntScreen() {
 }
 function toolsHTML() {
   const done = !!save.boarded;   // v9: the stamp comes after the animals are in the ark
-  return `<button class="tool" data-act="hint">Hint</button>
+  const home = allFound() && !done && !board;   // v10.1: after the last find the way home is always one tap away
+  return `${home ? `<button class="tool tool-ark glow" data-act="go-ark">To the ark</button>` : `<button class="tool" data-act="hint">Hint</button>`}
     <button class="tool" data-act="journal">Animals</button>
     ${done ? `<button class="tool tool-stamp glow" data-act="to-stamp">Stamp</button>` : ""}`;
 }
@@ -531,7 +533,7 @@ function closeModal() {
     // v9: its mate comes and the pair joins the line; after the last find, lead them all home
     const fresh = !parade.some((m) => m.id === was.kindId);
     if (fresh && save.found.includes(was.kindId)) joinParade(was.kindId);
-    if (allFound() && !save.boarded) { say("all-found"); chime("cheer"); }
+    if (allFound() && !save.boarded) { say("all-found"); chime("cheer"); const t = $("#hunt-tools"); if (t) t.innerHTML = toolsHTML(); }
     else if (fresh) say("mate-joins");
   }
 }
@@ -615,6 +617,7 @@ function onClick(ev) {
     say(HOVER ? "hunt-start-click" : "hunt-start-tap");
   } else if (act === "spot") walkToSpot(btn.getAttribute("data-id"));
   else if (act === "hint") hint();
+  else if (act === "go-ark") { if (!goToArk()) hint(); }
   else if (act === "journal") openModal({ type: "journal" });
   else if (act === "pause") openModal({ type: "pause" });
   else if (act === "close-modal") closeModal();
@@ -859,7 +862,7 @@ function resetWorld() {
   buddy.x = hero.x - 110; buddy.y = hero.y; buddy.alt = 0; buddy.face = 1;
   path = []; pendingFind = null; hintSpot = null; cam.ready = false;
   seedCrumbs();
-  parade = []; ptrail = [{ x: hero.x, y: hero.y }]; board = null; resetNoah();
+  parade = []; ptrail = [{ x: hero.x, y: hero.y }]; board = null; resetNoah(); famReset();
 }
 seedCrumbs();
 
@@ -1195,6 +1198,119 @@ function onWater(x, y) {
   const b = WORLD.bridge;
   return segDist(x, y, b.deck[0], b.deck[1]) > b.half + 8;
 }
+/* ---- v10.1: Noah's family goes into the ark with him (Genesis 7:7, 7:13): Noah, Shem, Ham, Japheth, Noah's wife and his sons' three wives.
+   Simple painted figures drawn as inline SVG (no photos, no likenesses), long robes, covered heads for the women. ---- */
+const FAMILY = [
+  { id: "shem",    name: "Shem",            sex: "m", sc: 0.97, robe: ["#d9c7a0", "#b49b6c"], sash: "#8a3f2b", skin: ["#d49a68", "#b97b4d"], hair: "#2c1c12", beard: 1 },
+  { id: "ham",     name: "Ham",             sex: "m", sc: 1.0,  robe: ["#9a7440", "#74522a"], sash: "#e0c36a", skin: ["#c58a5a", "#a96f43"], hair: "#1f140d", beard: 1 },
+  { id: "japheth", name: "Japheth",         sex: "m", sc: 0.95, robe: ["#8d9a63", "#66733f"], sash: "#7a4a2a", skin: ["#d9a272", "#bd8456"], hair: "#3a2415", beard: 0 },
+  { id: "wife",    name: "Noah’s wife",     sex: "f", sc: 0.9,  robe: ["#b0553f", "#85392a"], sash: "#e8d7a8", skin: ["#d6a070", "#bb8153"], scarf: ["#efe6cf", "#cdbf9a"], hair: "#6b6b6b" },
+  { id: "shemw",   name: "Shem’s wife",     sex: "f", sc: 0.9,  robe: ["#4f7f86", "#375d63"], sash: "#d8b86a", skin: ["#c98f5f", "#ad7447"], scarf: ["#f3ead2", "#d2c49e"], hair: "#241811" },
+  { id: "hamw",    name: "Ham’s wife",      sex: "f", sc: 0.88, robe: ["#c59a4a", "#9a742c"], sash: "#6f3b2a", skin: ["#b97f50", "#9d6639"], scarf: ["#e9a96b", "#c9824a"], hair: "#1b110b" },
+  { id: "japhethw", name: "Japheth’s wife", sex: "f", sc: 0.9,  robe: ["#7b6a98", "#58497a"], sash: "#e8d7a8", skin: ["#d9a678", "#bf8a5c"], scarf: ["#f0e4cc", "#cbb990"], hair: "#33201a" }
+];
+function famSVG(f, back) {
+  const g = `${f.id}${back ? "b" : "f"}`, W = f.sex === "f";
+  const hemY = W ? 151 : 143, legs = W ? "" : `<rect x="19" y="140" width="8" height="12" rx="3" fill="${f.skin[1]}"/><rect x="33" y="140" width="8" height="12" rx="3" fill="${f.skin[1]}"/>`;
+  const feet = `<g class="lf"><ellipse cx="23" cy="154" rx="7.5" ry="3.4" fill="#4b3020"/></g><g class="rf"><ellipse cx="37" cy="154" rx="7.5" ry="3.4" fill="#4b3020"/></g>`;
+  const robe = `M16 55 Q30 48 44 55 L49 102 Q52 128 53 ${hemY} Q30 ${hemY + 6} 7 ${hemY} Q8 128 11 102 Z`;
+  const sleeve = (x) => `<path d="M${x ? 44 : 16} 55 Q${x ? 52 : 8} 68 ${x ? 51 : 9} 93 L${x ? 44 : 16} 94 Q${x ? 43 : 17} 74 ${x ? 38 : 22} 61 Z" fill="${f.robe[1]}"/><circle cx="${x ? 47.5 : 12.5}" cy="96" r="4.2" fill="${f.skin[0]}"/>`;
+  let head = "";
+  if (W) {
+    head = back
+      ? `<path d="M15 36 Q13 12 30 11 Q47 12 45 36 Q47 56 41 64 L30 58 L19 64 Q13 56 15 36Z" fill="url(#c${g})"/><path d="M30 14 Q31 40 30 58" stroke="rgba(0,0,0,.15)" stroke-width="1.2" fill="none"/>`
+      : `<path d="M15 36 Q13 12 30 11 Q47 12 45 36 Q47 56 41 64 L30 58 L19 64 Q13 56 15 36Z" fill="url(#c${g})"/><ellipse cx="30" cy="34" rx="9.8" ry="12" fill="url(#s${g})"/><path d="M20.5 27 Q30 18 39.5 27 Q36 22 30 22 Q24 22 20.5 27Z" fill="url(#c${g})"/>`;
+  } else {
+    head = back
+      ? `<ellipse cx="30" cy="32" rx="12.4" ry="13.6" fill="url(#s${g})"/><path d="M17.6 33 Q16 14 30 14 Q44 14 42.4 33 Q41 40 36 42 Q30 38 24 42 Q19 40 17.6 33Z" fill="${f.hair}"/>`
+      : `<ellipse cx="30" cy="33" rx="12" ry="13.5" fill="url(#s${g})"/><path d="M17.8 31 Q16 14 30 14 Q44 14 42.2 31 Q40 22 30 22 Q20 22 17.8 31Z" fill="${f.hair}"/>${f.beard ? `<path d="M19.5 37 Q30 53 40.5 37 Q41 46 30 49.5 Q19 46 19.5 37Z" fill="${f.hair}"/>` : ""}`;
+  }
+  const face = back ? "" : `<circle cx="25.6" cy="33" r="1.5" fill="#2b1a10"/><circle cx="34.4" cy="33" r="1.5" fill="#2b1a10"/><path d="M26.4 ${f.beard ? 40 : 39.5} Q30 ${f.beard ? 42.5 : 42.5} 33.6 ${f.beard ? 40 : 39.5}" stroke="#7a3b2a" stroke-width="1.3" fill="none" stroke-linecap="round"/><ellipse cx="22.5" cy="37" rx="2.4" ry="1.5" fill="rgba(220,110,90,.28)"/><ellipse cx="37.5" cy="37" rx="2.4" ry="1.5" fill="rgba(220,110,90,.28)"/>`;
+  const defs = `<defs><linearGradient id="r${g}" x1="0" x2="1"><stop offset="0" stop-color="${f.robe[0]}"/><stop offset="1" stop-color="${f.robe[1]}"/></linearGradient><linearGradient id="s${g}" x1="0" x2="1"><stop offset="0" stop-color="${f.skin[0]}"/><stop offset="1" stop-color="${f.skin[1]}"/></linearGradient>${W ? `<linearGradient id="c${g}" x1="0" x2="1"><stop offset="0" stop-color="${f.scarf[0]}"/><stop offset="1" stop-color="${f.scarf[1]}"/></linearGradient>` : ""}</defs>`;
+  return `<svg class="${back ? "vb" : "vf"}" viewBox="0 0 60 160" preserveAspectRatio="xMidYMax meet" aria-hidden="true">${defs}<ellipse cx="30" cy="155" rx="21" ry="4" fill="rgba(40,24,8,.28)"/>${legs}${feet}
+    <g class="fbody"><path d="${robe}" fill="url(#r${g})"/><path d="M30 60 Q31 100 ${W ? 30 : 30} ${hemY}" stroke="rgba(0,0,0,.12)" stroke-width="1.3" fill="none"/>
+    ${sleeve(0)}${sleeve(1)}<path d="M12 90 Q30 97 48 90 L47.4 98 Q30 105 12.6 98Z" fill="${f.sash}"/></g>
+    <rect x="25.5" y="44" width="9" height="11" rx="3" fill="${f.skin[1]}"/>${head}${face}</svg>`;
+}
+let fam = [];
+function famReset() { for (const f of fam) if (f.el) f.el.remove(); fam = []; }
+function famMake() {
+  fam = FAMILY.map((spec, i) => ({ spec, i, x: ARK.noah.x, y: ARK.noah.y, px: ARK.noah.x, py: ARK.noah.y, going: false, moving: false, dist: 0, face: 1, vx: 0, vy: 0, fade: 0, state: "stand", way: null, delay: 0, ready: false, el: null, view: "front" }));
+}
+function famMount() {
+  if (!els || !els.world) return;
+  for (const f of fam) {
+    if (f.el && f.el.isConnected) continue;
+    if (f.state === "in") continue;
+    const el = document.createElement("div");
+    el.className = "fam-at"; el.dataset.id = f.spec.id; el.setAttribute("role", "img"); el.setAttribute("aria-label", f.spec.name + ", with Noah");
+    el.innerHTML = `<div class="fam-in">${famSVG(f.spec, false)}${famSVG(f.spec, true)}</div>`;
+    el.style.opacity = "0"; el._op = "0";
+    els.world.appendChild(el); f.el = el; f._op = undefined;
+  }
+}
+function famRampBoost(y) { return y < WORLD.yMin ? 1 + 0.22 * clamp((WORLD.yMin - y) / Math.max(1, WORLD.yMin - ARK.door.y), 0, 1) : 1; }
+/* the family waits in a loose group beside Noah, facing the animals, and files up the ramp behind him */
+function famStandSpots() {
+  const base = [[34, 40], [66, 26], [96, 44], [50, 76], [82, 80], [22, 98], [108, 92]];
+  return base.map(([dx, dy]) => freeNear(ARK.noah.x + dx, ARK.noah.y + dy, 14));
+}
+function famStart() {
+  famReset(); famMake();
+  const spots = famStandSpots();
+  fam.forEach((f, i) => { f.x = f.px = spots[i].x; f.y = f.py = spots[i].y; f.face = -1; });
+  famMount();
+}
+function famRoute(f) {
+  const k = 0.2 * (f.i + 1);   // queue on the planks behind Noah: each a little lower down the ramp
+  const wait = { x: ARK.door.x + (ARK.rampLow.x - ARK.door.x) * k + 4, y: ARK.door.y + 9 + (ARK.rampLow.y - ARK.door.y - 9) * k };
+  const via = findPath(f.x, f.y, ARK.lane.x + 14 + f.i * 3, ARK.lane.y + 8) || [{ x: ARK.lane.x + 14, y: ARK.lane.y + 8 }];
+  return via.concat([{ x: ARK.lane.x, y: ARK.lane.y + 2 }, { x: ARK.rampLow.x, y: ARK.rampLow.y }, wait]);
+}
+function famStepAll(dt, phase) {
+  let allReady = true, allIn = true;
+  for (const f of fam) {
+    if (f.state === "in") continue;
+    allIn = false;
+    f.moving = false; f.vx = 0; f.vy = 0;
+    if (f.state === "stand") { f.fade = Math.min(1, f.fade + dt / 0.7); if (phase === "family-up" || phase === "family-in") { f.state = "up"; } }
+    if (f.state === "up") {
+      if (f.delay > 0) { f.delay -= dt; allReady = false; continue; }
+      if (!f.way) f.way = famRoute(f);
+      const w = f.way[0];
+      if (w) {
+        const dd = moveMember(f, w.x, w.y, dt, { free: true, speed: f.way.length === 1 ? 1.1 : 1.4, start: 1 });
+        if (dd < 2.5) f.way.shift();
+        if (f.way.length) allReady = false; else f.ready = true;
+      } else f.ready = true;
+      if (!f.ready) allReady = false;
+    } else if (f.state === "enter") {
+      if (f.delay > 0) { f.delay -= dt; continue; }
+      const dd = moveMember(f, ARK.door.x + 3, ARK.door.y + 9, dt, { free: true, speed: 1.1, start: 1 });
+      f.fade = clamp((dd - 2.5) / RAMP_FADE, 0, 1);
+      if (dd < 2.5) { f.state = "in"; f.fade = 0; f.moving = false; if (f.el) f.el.style.opacity = "0"; }
+    } else if (f.state === "stand") allReady = false;
+    if (f.state !== "in" && f.state !== "enter") { /* keep fading in while standing */ }
+  }
+  return { allReady, allIn };
+}
+function famDraw() {
+  if (!fam.length || !els) return;
+  const nr = noahRig(), vis = nr ? nr.hw * (nr.vis || 0.9) : NOAH_H * 0.9;
+  for (const f of fam) {
+    if (!f.el || f.state === "in") continue;
+    const X = rx(f), Y = ry(f), d = depthX(Y) * famRampBoost(Y), h = vis * d * f.spec.sc, w = h * 0.4;
+    const st = f.el.style;
+    st.width = w.toFixed(1) + "px"; st.height = h.toFixed(1) + "px";
+    st.left = (X - w / 2).toFixed(1) + "px"; st.top = (Y - h * 0.98).toFixed(1) + "px";
+    st.zIndex = String(Math.round(Y) + 1);
+    const o = f.fade.toFixed(3); if (f._op !== o) { st.opacity = o; f._op = o; }
+    const v = f.moving && f.vy < -0.15 ? "back" : f.state === "up" || f.state === "enter" ? (f.ready ? "back" : "back") : "front";
+    if (f.el.dataset.v !== v) f.el.dataset.v = v;
+    const wk = f.moving ? "1" : "0"; if (f.el.dataset.walk !== wk) f.el.dataset.walk = wk;
+  }
+}
+function famForceIn() { for (const f of fam) { f.state = "in"; f.fade = 0; if (f.el) f.el.style.opacity = "0"; } }
 /* ---- boarding ---- */
 function startBoarding() {
   board = { phase: "walk", t: 0, next: 0, lit: 0, gap: 0, T: 0 };
@@ -1202,6 +1318,8 @@ function startBoarding() {
   path = findPath(hero.x, hero.y, ARK.heroAt.x, ARK.heroAt.y) || [];
   const ph = $("#pan-hint"); if (ph) ph.remove();
   say("at-ark");
+  { const t = $("#hunt-tools"); if (t) t.innerHTML = toolsHTML(); }
+  famStart();   // v10.1: Noah's family stands beside him, watching the animals go in
   noahW.waveT = 2.0;   // Noah turns to the explorer and waves the animals in
 }
 /* v9.3 boarding: each pair walks to the foot of the ramp, steps up it single file on the planks (their walk keeps going,
@@ -1243,6 +1361,13 @@ function lightLamp() {
 function stepBoarding(dt) {
   board.t += dt; board.T += dt;
   const B = board;
+  if (B.phase === "walk" || B.phase === "pairs") famStepAll(dt, "stand");
+  // v10.1 safety: boarding can never hang. If it has not finished in 90 s, everyone is sent in and the door shuts.
+  if (B.T > 90 && B.phase !== "door" && B.phase !== "end") {
+    for (const m of parade) { m.state = "in"; m.fade = 0; if (m.el) { m.el.style.opacity = "0"; m.el._op = "0"; m.el.classList.add("gone"); } }
+    noahW.state = "in"; noahW.fade = 0; if (els && els.noah) { els.noah.style.opacity = "0"; els.noah._op = "0"; els.noah.classList.add("gone"); }
+    famForceIn(); B.phase = "door"; B.t = 0; B.forced = true;
+  }
   if (B.phase === "walk") {
     if ((!path.length && B.t > 0.6) || B.t > 4) { B.phase = "pairs"; B.t = 0; B.next = 0; hero.face = -1; }
     return;
@@ -1259,11 +1384,13 @@ function stepBoarding(dt) {
     }
     if (B.next >= order.length && parade.every((m) => m.state === "in")) {
       B.phase = "noah"; B.t = 0; noahW.state = "board"; say("noah-in");
+      fam.forEach((f) => { f.delay = 0.7 + f.i * 0.55; f.state = "up"; f.ready = false; f.way = null; });
       noahW.way = [{ x: ARK.lane.x, y: ARK.lane.y }, { x: ARK.rampLow.x, y: ARK.rampLow.y }, { x: ARK.door.x + 3, y: ARK.door.y + 9, top: 1 }];
     }
     return;
   }
   if (B.phase === "noah") {
+    const fs = famStepAll(dt, "family-up");
     if (B.t < 0.25) return;               // a beat: he turns toward the ramp (squash-turn into the walk)
     const w = noahW.way[0];
     if (w) {
@@ -1276,6 +1403,10 @@ function stepBoarding(dt) {
     const t = noahW.topT;
     const WV = noahRig() && noahRig().v10 ? 1.5 : 0.9;   // v10: a fuller wave (raise, wave, lower)
     if (t < WV) { if (!noahW.waveT && t < 0.1) noahW.waveT = WV - 0.05; noahW.view = "front"; return; }
+    // v10.1: Noah waits at the door for his family to climb up behind him (at most 9 s), then they all go in together
+    if (!B.cap7) { B.cap7 = true; if (!voiceSrc) setCaption(LINE["family-in"].text); else B.cap7 = false; }
+    if (!fs.allReady && (B.famWait = (B.famWait || 0) + dt) < 9) { noahW.topT -= dt; noahW.view = "front"; return; }
+    if (!B.famGo) { B.famGo = true; if (LINE["family-in"]) setCaption(LINE["family-in"].text); fam.forEach((f) => { f.state = "enter"; f.delay = 0.55 + f.i * 0.5; f.ready = true; f.way = null; }); }
     if (t < WV + 0.6) {
       noahW.view = "back";
       const k = clamp((t - WV) / 0.6, 0, 1);
@@ -1287,8 +1418,13 @@ function stepBoarding(dt) {
     if (noahW.state !== "in") {
       noahW.state = "in"; noahW.moving = false; noahW.fade = 0;
       if (els && els.noah) { els.noah.style.opacity = "0"; els.noah._op = "0"; els.noah.classList.add("gone"); }
-      B.phase = "door"; B.t = 0;
+      B.phase = "family"; B.t = 0;
     }
+    return;
+  }
+  if (B.phase === "family") {   // v10.1: Noah has gone in; his sons, his wife and his sons' wives go in after him, then the door shuts
+    const fs = famStepAll(dt, "family-in");
+    if (fs.allIn || B.t > 14) { if (!fs.allIn) famForceIn(); B.phase = "door"; B.t = 0; }
     return;
   }
   if (B.phase === "door") {
@@ -1382,11 +1518,40 @@ function wiggle(el) {
 }
 function walkTo(x, y, findId = null) {
   if (board && board.phase !== "end") return false;   // the explorer stands and watches the animals go in
+  if (homeLead && homeMode()) { if (!path.length) goToArk(); return false; }   // being led home: a tap cannot pull her off the way
   const p = findPath(hero.x, hero.y, x, y);
   path = p || [];
   if (p) fadePill();
   pendingFind = p ? findId : null;
   return !!p;
+}
+/* ---- v10.1: after the last find the way home can never dead-end ---- */
+function homeMode() { return screen === "hunt" && allFound() && !save.boarded && !board && !modal; }
+function nearArk() { return ((hero.x - ARK.goal.x) / 260) ** 2 + ((hero.y - ARK.goal.y) / 110) ** 2 < 1; }
+function goToArk() {
+  if (!homeMode()) return false;
+  const tx = ARK.goal.x + 30, ty = ARK.goal.y + 10;
+  const p = nearArk() ? [] : findPath(hero.x, hero.y, tx, ty);
+  if (p && p.length) { path = p; pendingFind = null; keys.clear(); fadePill(); showTapRing(p[p.length - 1]); return true; }
+  // no walkable route (or already beside the ark): set the explorer down at the ark, boarding starts on the next step
+  hero.x = ARK.heroAt.x; hero.y = ARK.heroAt.y; hero.px = hero.x; hero.py = hero.y; path = []; pendingFind = null; keys.clear();
+  return true;
+}
+const HOME_NUDGE = 7, HOME_AUTO = 16;   // seconds standing still before the button glows and the narrator reminds; before the explorer walks home herself
+const HOME_PROGRESS = 25;   // seconds without getting any closer to the ark (even while tapping) before the explorer is led home
+let homeLead = false;   // set when the game itself leads the explorer home: taps and keys cannot pull her away until she is at the ark
+let homeIdle = 0, homeStall = 0, homeNudged = false, homeLX = 0, homeLY = 0, homeBest = Infinity, homeProg = 0;
+function homeWatch(dt) {
+  if (!homeMode()) { homeIdle = 0; homeStall = 0; homeNudged = false; homeBest = Infinity; homeProg = 0; homeLead = false; return; }
+  const dA = hyp(hero.x - ARK.goal.x, hero.y - ARK.goal.y);
+  if (dA < homeBest - 60) { homeBest = dA; homeProg = 0; } else homeProg += dt;
+  if (homeProg > HOME_PROGRESS) { homeProg = 0; homeBest = dA; homeLead = true; say("hint-home"); goToArk(); return; }
+  const moved = hyp(hero.x - homeLX, hero.y - homeLY); homeLX = hero.x; homeLY = hero.y;
+  if (path.length && moved < 0.05) { homeStall += dt; if (homeStall > 2.5) { path = []; pendingFind = null; homeStall = 0; } } else homeStall = 0;   // a walk that goes nowhere is dropped
+  if (path.length || moved > 0.05 || keys.size) { homeIdle = 0; return; }
+  homeIdle += dt;
+  if (homeIdle > HOME_NUDGE && !homeNudged) { homeNudged = true; say("hint-home"); }
+  if (homeIdle > HOME_AUTO) { homeIdle = 0; homeNudged = false; homeLead = true; goToArk(); }
 }
 function walkToSpot(id) {
   if (modal) return;
@@ -1410,20 +1575,25 @@ function bindWorld() {
   preloadSheets();
   ensureParade();
   mountParade();
+  famMount();
   els.printState = new Map();
   wrap.addEventListener("click", (e) => {
     if (modal || e.target.closest(".spot-btn") || e.target.closest(".minimap")) return;
+    // v10.1: a tap on an animal wiggles it AND still sends the explorer there. In v10 the tap stopped at the wiggle, so once the
+    // whole herd stood around the explorer after the last find, nearly every tap landed on an animal and nothing else happened.
     const an = e.target.closest(".animal-at, .noah-at");
-    if (an) { wiggle(an); return; }
+    if (an) wiggle(an);
+    if (an && homeMode() && !an.classList.contains("noah-at")) { goToArk(); return; }   // after the last find, tapping the animals leads the whole line home
     const r = wrap.getBoundingClientRect();
     const x = cam.x + (e.clientX - r.left) / cam.s, y = cam.y + (e.clientY - r.top) / cam.s;
     if (walkTo(x, y)) showTapRing(path[path.length - 1]);
+    else if (homeMode()) goToArk();   // a tap that cannot be walked to (water, rocks) still leads home once every animal is found
   });
   els.minimap.addEventListener("click", (e) => {
     e.stopPropagation();
     if (modal) return;
     const r = els.minimap.getBoundingClientRect();
-    walkTo((e.clientX - r.left) / r.width * WORLD.W, (e.clientY - r.top) / r.height * WORLD.H);
+    if (!walkTo((e.clientX - r.left) / r.width * WORLD.W, (e.clientY - r.top) / r.height * WORLD.H) && homeMode()) goToArk();
   });
   measureWrap();
   for (const pr of els.props) { const im = pr.el; const setA = () => { pr.ar = (im.naturalWidth || 1) / (im.naturalHeight || 1); }; if (im.complete) setA(); else im.addEventListener("load", setA, { once: true }); }
@@ -1490,6 +1660,7 @@ function tick(t) {
       hero.px = hero.x; hero.py = hero.y; buddy.px = buddy.x; buddy.py = buddy.y;
       noahW.px = noahW.x; noahW.py = noahW.y;
       for (const m of parade) { m.px = m.x; m.py = m.y; }
+      for (const f of fam) { f.px = f.x; f.py = f.y; }
       step(STEP); acc -= STEP; n++;
       if (modal || screen !== "hunt" || !els) break;
     }
@@ -1510,6 +1681,7 @@ function step(dt) {
   if (keys.has("up")) vy -= 1;
   if (keys.has("down")) vy += 1;
   if (board && board.phase !== "end") { vx = 0; vy = 0; keys.clear(); }
+  if (homeLead && homeMode()) { vx = 0; vy = 0; keys.clear(); }
   if (vx || vy) { path = []; pendingFind = null; const m = hyp(vx, vy); vx /= m; vy /= m; }
   else {
     while (path.length && hyp(path[0].x - hero.x, path[0].y - hero.y) < 5) path.shift();
@@ -1540,6 +1712,7 @@ function step(dt) {
   if (pendingFind && !path.length) { const id = pendingFind; pendingFind = null; findSpot(id); return; }
   stepBuddy(dt);
   stepParade(dt);
+  homeWatch(dt);
 }
 function stepBuddy(dt) {
   const rig = rigFor(save.sidekick || "pip", "pip");
@@ -1739,6 +1912,7 @@ function draw() {
   placeSprite(els.buddy, k, buddy, frameFor(k, buddy), lift);
   sortMembers();
   for (const m of parade) placeMember(m);
+  famDraw();
   if (noahW.el && noahW.state !== "in") { const r = noahRig(); if (r) placeSprite(noahW.el, r, noahW, frameFor(r, noahW)); else placeWalker(noahW, true); }
   // tracks glow only when you are close (or the hint points at them)
   const near = (brave() ? 260 : 340), now = performance.now();
@@ -1881,7 +2055,11 @@ if (TEST) {
     get crumbs() { return crumbs.length; },
     get parade() { return parade.map((m) => ({ id: m.id, mate: m.mate, state: m.state, slot: m.slot, x: m.x, y: m.y, moving: m.moving, view: m.view, face: m.face, col: m.col, row: m.row, ph: m.ph, dist: m.dist, alt: m.alt, vx: m.vx, vy: m.vy, turn: m.turn, sw: m.sw, kind: m.rig && m.rig.kind, file: m.rig && m.rig.file, hw: m.rig && m.rig.hw, walkN: m.rig && m.rig.walkN, frac: m.rig && (m.rig.v10 ? m.rig.vis : (RIG_IDLE_H[m.id] || m.rig.h) / m.rig.h), v10: !!(m.rig && m.rig.v10), strideV: m.rig && m.rig.strideV, fade: m.fade, zY: m.zY, flipT: m.flipT, stride: m.rig && m.rig.stride, ar: m.rig && m.rig.w / m.rig.h, onRamp: !!m.onRamp, z: m.el ? +m.el.style.zIndex : null, op: m.el ? m.el.style.opacity : null, idx: parade.indexOf(m) })); },
     paradeFx: () => parade.map((m) => [m.id + (m.mate ? "*" : ""), m.state, m.el ? +getComputedStyle(m.el).opacity : -1, !!(m.el && m.el.isConnected), document.querySelectorAll(`.animal-at.walker[data-id="${m.id}"]${m.mate ? '[data-mate="1"]' : ":not([data-mate])"}`).length]),
-    get board() { return board ? { phase: board.phase, lit: board.lit, next: board.next } : null; },
+    get board() { return board ? { phase: board.phase, lit: board.lit, next: board.next, forced: !!board.forced } : null; },
+    get family() { return fam.map((f) => ({ id: f.spec.id, state: f.state, x: f.x, y: f.y, fade: f.fade, vis: !!(f.el && f.el.isConnected) })); },
+    bumpBoardT: (sec) => { if (board) board.T += sec; },   // test-only: skips ahead on the boarding clock to prove the 90 s safety net
+    get caps() { return capLog.slice(); },
+    goToArk: () => goToArk(), get homeProg() { return homeProg; }, get homeIdle() { return homeIdle; }, homeMode: () => homeMode(),
     get noah() { return { x: noahW.x, y: noahW.y, state: noahW.state, view: noahW.view, row: noahW.row, col: noahW.col, ph: noahW.ph, dist: noahW.dist, moving: noahW.moving, fade: noahW.fade, waveT: noahW.waveT, face: noahW.face, hw: noahW.rig && noahW.rig.hw }; },
     freeze: (on) => { frozen = !!on; }, zoom: (z) => { cam.forceZ = z || 0; },
     get boardT() { return board ? { T: board.T, phase: board.phase, endT: board.endT } : null; },
