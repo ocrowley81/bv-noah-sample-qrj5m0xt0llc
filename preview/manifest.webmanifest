@@ -1,0 +1,14 @@
+{
+  "id": "bv-preview-v10-1",
+  "name": "Bible Voyage · Animal Tracks (v10.1 preview)",
+  "short_name": "BV v10.1 preview",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#2a1d14",
+  "theme_color": "#1f6f7a",
+  "orientation": "portrait",
+  "icons": [
+    { "src": "favicon.png", "sizes": "64x64", "type": "image/png" },
+    { "src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}
