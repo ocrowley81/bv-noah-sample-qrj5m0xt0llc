@@ -1,12 +1,12 @@
 import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
   kindById, explorerById, sidekickById, defaultSave, RIGS
-} from "./data.js?v=10.4.1";
-import { WORLD } from "./world-data.js?v=10.4.1";
-import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=10.4.1";
-import { RIGS10 } from "./rigs10.js?v=10.4.1";
+} from "./data.js?v=10.4.2";
+import { WORLD } from "./world-data.js?v=10.4.2";
+import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=10.4.2";
+import { RIGS10 } from "./rigs10.js?v=10.4.2";
 
-const BUILD_ID = "10.4.1";
+const BUILD_ID = "10.4.2";
 const BUILD_LABEL = "Build v10 · Dec 5, 2026";
 /* Test-only route: the regression scripts open the game with ?test=1 to get a read-only hook.
    Normal players never get window.__bvDebug. Nothing is sent anywhere either way. */
