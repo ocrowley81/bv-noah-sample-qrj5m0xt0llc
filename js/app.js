@@ -1,12 +1,12 @@
 import {
   SAVE_KEY, VERSES, EXPLORERS, SIDEKICKS, HUNT_ORDER, ROSTER,
   kindById, explorerById, sidekickById, defaultSave, RIGS
-} from "./data.js?v=10.4.2";
-import { WORLD } from "./world-data.js?v=10.4.2";
-import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=10.4.2";
-import { RIGS10 } from "./rigs10.js?v=10.4.2";
+} from "./data.js?v=10.4.3";
+import { WORLD } from "./world-data.js?v=10.4.3";
+import { LINE, NARRATION, HINT_ZONE } from "./narration.js?v=10.4.3";
+import { RIGS10 } from "./rigs10.js?v=10.4.3";
 
-const BUILD_ID = "10.4.2";
+const BUILD_ID = "10.4.3";
 const BUILD_LABEL = "Build v10 · Dec 5, 2026";
 /* Test-only route: the regression scripts open the game with ?test=1 to get a read-only hook.
    Normal players never get window.__bvDebug. Nothing is sent anywhere either way. */
@@ -1200,8 +1200,9 @@ function stepParade(dt) {
   for (const m of parade) {
     if (m.state === "in") continue;
     updatePose(m, m.vx, m.vy, m.moving, dt);
-    if (m.rig && m.rig.kind === "bird") {   // the birds fly low while the line walks, like a bird friend
-      const want = m.moving && !m.rig.v10 ? 46 * depthX(m.y) : 0;   // v10 dove and raven hop and flap along the ground instead
+    if (m.rig && m.rig.kind === "bird") {   // v10.4.3: the birds fly (low) whenever they travel: following, hovering at the ramp foot, and up through the doorway
+      m.airT = m.moving || m.state === "board" || (m.state === "follow" && hero.moving) ? 0.5 : Math.max(0, (m.airT || 0) - dt);   // short grace so a pause does not land and relaunch
+      const want = m.airT > 0 ? 46 * depthX(m.y) : 0;
       m.alt += (want - m.alt) * (1 - Math.pow(0.02, dt));
     }
   }
@@ -1466,7 +1467,7 @@ function sortMembers() {
 }
 function placeMember(m) {
   if (!m.el || m.state === "in" || !m.rig) return;
-  placeSprite(m.el, m.rig, m, frameFor(m.rig, m), m.alt || 0);
+  placeSprite(m.el, m.rig, m, frameFor(m.rig, m), (m.alt || 0) + (m.rig.kind === "bird" ? flyLift(m.rig, m, depthX(m.y)) : 0));
 }
 function placeWalker(m, isNoah) {
   const el = m.el;
@@ -1855,11 +1856,18 @@ function idleCol(rig, who) {
   const i = Math.max(0, Math.min(rig.idleN - 1, Math.round((Math.max(-1, Math.min(1, who.sw)) + 1) / 2 * (rig.idleN - 1))));
   return rig.walkN + i;
 }
+function flyPhase(who) {   // v10.4.3: each bird flaps out of step with the others
+  if (who.fp == null) { let h = 0; const k = String((who.id || "b") + (who.mate ? "m" : "")); for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) % 97; who.fp = h % 8; }
+  return who.fp;
+}
+function flyLift(rig, who, d) {   // v10.4.3: a gentle bob while airborne (3 px at depth 1, none with reduce motion)
+  return who.alt > 4 && !save.reducedMotion ? Math.sin(clock * 5.2 + flyPhase(who) * 0.8) * 3 * d : 0;
+}
 function frameFor(rig, who) {
   const walkN = rig.walkN;
   if (rig.kind === "bird" && rig.v10) {   // v10 birds: walk cols = hop-and-flap (by distance), then idle loop, then a flying flap loop
-    if (who.alt > 4) return rig.walkN + rig.idleN + Math.floor(clock * 12) % rig.flyN;
-    if (who.moving) return Math.floor(who.ph * walkN) % walkN;
+    if (who.alt > 4 || who.moving || who.airT > 0) return rig.walkN + rig.idleN + Math.floor(clock * 12 + flyPhase(who)) % rig.flyN;   // v10.4.3: a moving bird never steps, it flaps
+
     return save.reducedMotion ? rig.walkN : rig.walkN + Math.floor(((who.idleT || 0) / 2.4) * rig.idleN) % rig.idleN;
   }
   if (rig.kind === "bird") {
@@ -1924,7 +1932,7 @@ function draw() {
   const e = rigFor(save.explorer || "juni", "juni"), k = rigFor(save.sidekick || "pip", "pip");
   els.world.style.transform = `translate3d(${(-cam.x * cam.s).toFixed(2)}px, ${(-cam.y * cam.s).toFixed(2)}px, 0) scale(${cam.s})`;
   placeSprite(els.hero, e, hero, frameFor(e, hero));
-  let lift = buddy.alt;
+  let lift = buddy.alt + (k.kind === "bird" ? flyLift(k, buddy, depth(buddy.y)) : 0);
   if (buddy.hop > 0 && buddy.hop < 0.35 && !k.v10) lift += Math.sin(buddy.hop / 0.35 * Math.PI) * 14;
   placeSprite(els.buddy, k, buddy, frameFor(k, buddy), lift);
   sortMembers();
